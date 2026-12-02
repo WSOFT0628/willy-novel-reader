@@ -85,7 +85,7 @@ function openReaderPreview(book, chapterKey) {
   frame.addEventListener('load',()=>{
     frame.contentWindow.postMessage({type:'willy-studio-preview',books:[book]},location.origin);
   },{once:true});
-  frame.src = './index.html?preview=studio#/book/'+book.id+(chapterKey?'/'+chapterKey:'');
+  frame.src = './index.html?preview=studio&layout=20261202-design#/book/'+book.id+(chapterKey?'/'+chapterKey:'');
   body.replaceChildren(frame);
   const layout = document.createElement('button');
   layout.type = 'button';
