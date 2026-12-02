@@ -35,12 +35,56 @@ window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault
 function drawStudio() {
   const book = currentBook();
   const chapter = currentChapter();
-  app.innerHTML = '<div class="row space top"><div><h1 style="margin:0">作者工作台</h1><p class="muted" style="margin:.2rem 0">草稿儲存在目前的瀏覽器。換裝置或清除瀏覽資料前，請先匯出備份。</p></div><div class="row"><button data-action="backup">匯出備份</button><label class="button">匯入備份<input type="file" id="import" accept=".json,application/json" hidden></label><button class="primary" data-action="save" '+(saving?'disabled':'')+'>'+(saving?'儲存中…':'儲存修改')+'</button></div></div><p class="notice" role="status">'+escape(message)+'</p><div class="studio"><aside class="panel side"><div class="row space"><strong>我的作品</strong><button data-action="add-book" style="width:auto">新增作品</button></div>'+
-    studioBooks.map(item=>'<button class="'+(item.id===bookId?'selected':'')+'" data-book="'+item.id+'">'+escape(item.title || '未命名作品')+'<br><span class="muted">'+'草稿'+' · '+item.chapters.length+' 章</span></button>').join('')+'</aside>'+
-    (book ? '<section class="panel"><div class="form"><label>作品名稱<input maxlength="100" data-field="title" value="'+escape(book.title)+'"></label><label>類型<input maxlength="40" data-field="genre" value="'+escape(book.genre)+'"></label><label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">'+escape(book.summary)+'</textarea></label><label>封面色系<select data-field="cover">'+['霧紫','墨藍','赭紅'].map((name,index)=>'<option value="'+index+'" '+(book.cover===index?'selected':'')+'>'+name+'</option>').join('')+'</select></label></div><div class="chapter"><div class="row space"><h2>章節</h2><button data-action="add-chapter">新增章節</button></div><ul class="list">'+
-    book.chapters.map((item,index)=>'<li><button class="'+(item.id===chapterId?'selected':'')+'" data-chapter="'+item.id+'">'+(index+1)+'. '+escape(item.title || '未命名章節')+'</button></li>').join('')+'</ul>'+
-    (chapter ? '<div class="form chapter"><label>章名<input maxlength="100" data-chapter-field="title" value="'+escape(chapter.title)+'"></label><label>正文<textarea rows="15" maxlength="50000" data-chapter-field="body">'+escape(chapter.body)+'</textarea></label><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>':'')+
-    '</div><div class="chapter"><button data-action="delete-book">刪除此作品</button></div></section>' : '<section class="panel">新增一部作品，開始編寫章節。</section>')+'</div>';
+  const selected = studioBooks.reduce((count,item)=>count+(item.live ? item.chapters.filter(entry=>entry.live).length : 0),0);
+  app.innerHTML = `<div class="studio-head">
+    <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章 · ${selected} 章選入公開書架</p></div>
+    <div class="row"><button data-action="theme">日夜模式</button><button data-action="backup">匯出備份</button>
+      <label class="button">匯入備份<input type="file" id="import" accept=".json,application/json" hidden></label>
+      <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button></div>
+  </div>
+  <p class="notice" role="status">${escape(message)}</p>
+  <div class="studio">
+    <aside class="panel side">
+      <div class="row space"><strong>我的作品</strong><button data-action="add-book">新增作品</button></div>
+      ${studioBooks.map(item=>`<button class="book-choice ${item.id===bookId?'selected':''}" data-book="${item.id}"><strong>${escape(item.title || '未命名作品')}</strong><br><span class="muted">${escape(item.genre || '未分類')} · ${item.chapters.length} 章</span></button>`).join('')}
+      ${book ? `<div class="chapter"><div class="row space"><strong>章節目錄</strong><button data-action="add-chapter">新增章節</button></div>
+      <ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}">${index+1}. ${escape(item.title || '未命名章節')}<br><small>${item.live?'待發布':'草稿'}</small></button></li>`).join('')}</ul>
+      ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
+    </aside>
+    ${book ? `<section class="workspace">
+      <div class="cover work-cover" data-cover="${book.cover}"><div><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽作品</button></div>
+      <details class="panel meta" ${chapter?'':'open'}><summary>作品設定</summary>
+        <div class="form meta-grid"><label>作品名稱<input maxlength="100" data-field="title" value="${escape(book.title)}"></label>
+        <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
+        <label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
+        <label>封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
+        <label class="check"><input type="checkbox" data-field="live" ${book.live?'checked':''}>將作品加入公開書架</label>
+        <div><button data-action="delete-book">刪除作品</button></div></div>
+      </details>
+      ${chapter ? `<section class="panel form editor">
+        <div class="row space"><h2>章節編輯</h2><div class="row"><button data-action="preview-chapter">預覽章節</button><button data-action="queue-chapter">${chapter.live?'改回草稿':'加入發布清單'}</button></div></div>
+        <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
+        <label>正文<textarea rows="16" maxlength="50000" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
+        <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
+      </section>` : '<section class="panel"><p>從左側選擇章節，或新增一章開始寫作。</p></section>'}
+    </section>` : '<section class="panel">新增一部作品，開始編寫章節。</section>'}
+  </div>
+  <section class="panel publish-bar row space"><div><h2>發布到公開書架</h2><p class="muted">先儲存修改，再到 GitHub 提交公開書架資料。提交後讀者可見。</p></div>
+    <button class="primary" data-action="publish">發布到 GitHub</button></section>
+  <p class="muted">草稿儲存在目前的瀏覽器。換裝置或清除瀏覽資料前，請先匯出備份。</p>
+  <dialog id="studio-dialog"><form method="dialog"><button aria-label="關閉視窗">關閉</button></form><div id="dialog-content"></div></dialog>`;
+}
+const countText = body => Array.from(body.replace(/\s/g,'')).length.toLocaleString('zh-TW');
+function showDialog(content) {
+  const dialog = document.querySelector('#studio-dialog');
+  dialog.querySelector('#dialog-content').innerHTML = content;
+  dialog.showModal();
+}
+function publicCatalog(books) {
+  return books.filter(book=>book.live).map(({id,title,genre,summary,cover,chapters})=>({
+    id,title,genre,summary,cover,
+    chapters:chapters.filter(chapter=>chapter.live).map(({id,title,body})=>({id,title,body}))
+  }));
 }
 app.addEventListener('input',event=>{
   const field = event.target;
@@ -48,6 +92,7 @@ app.addEventListener('input',event=>{
   const key = field.dataset.field || field.dataset.chapterField;
   if (!record || !key) return;
   record[key] = field.type === 'checkbox' ? field.checked : key === 'cover' ? Number(field.value) : field.value;
+  if (key === 'body') document.querySelector('#word-count').textContent = countText(field.value)+' 字元';
   changed();
 });
 app.addEventListener('change',async event=>{
@@ -70,6 +115,43 @@ app.addEventListener('click',async event=>{
   if (button.dataset.chapter) {chapterId=button.dataset.chapter; drawStudio(); return;}
   const book = currentBook();
   const chapter = currentChapter();
+  if (action === 'theme') {
+    document.body.dataset.mode = document.body.dataset.mode === 'night' ? 'day' : 'night';
+    localStorage.setItem('novel-mode',document.body.dataset.mode);
+    return;
+  }
+  if (action === 'preview-book' && book) {
+    showDialog('<article class="reader"><div class="cover" data-cover="'+book.cover+'">'+escape(book.title)+'</div><p>'+escape(book.genre)+'</p><p class="prose">'+escape(book.summary)+'</p><h3>章節目錄</h3><ol>'+book.chapters.map(item=>'<li>'+escape(item.title)+'</li>').join('')+'</ol></article>');
+    return;
+  }
+  if (action === 'preview-chapter' && chapter) {
+    showDialog('<article class="reader"><p class="muted">'+escape(book.title)+'</p><h1>'+escape(chapter.title)+'</h1><div class="prose">'+(escape(chapter.body)||'尚無正文。')+'</div></article>');
+    return;
+  }
+  if (action === 'queue-chapter' && chapter) {
+    if (!chapter.live && (!chapter.title.trim() || !chapter.body.trim())) {status('請先填寫章名和正文。'); return;}
+    chapter.live = !chapter.live;
+    if (chapter.live) book.live = true;
+    changed(); drawStudio(); return;
+  }
+  if (action === 'publish') {
+    if (dirty) {status('請先儲存修改，再發布。'); return;}
+    const catalog = publicCatalog(studioBooks);
+    const chapters = catalog.reduce((n,item)=>n+item.chapters.length,0);
+    showDialog('<h2>確認公開內容</h2><p>這份資料會以 '+catalog.length+' 部作品、'+chapters+' 章取代目前的公開書架。</p><p>複製下方資料，再到 GitHub 取代原內容並按 Commit changes。</p><textarea id="release-content" rows="7" readonly aria-label="公開書架資料">'+escape(JSON.stringify(catalog,null,2))+'</textarea><div class="row"><button data-action="copy-release">複製發布資料</button><a class="button primary" href="https://github.com/WSOFT0628/willy-novel-reader/edit/main/docs/catalog.json" target="_blank" rel="noopener noreferrer">前往 GitHub 提交</a></div><p id="copy-result" role="status"></p>');
+    return;
+  }
+  if (action === 'copy-release') {
+    const field = document.querySelector('#release-content');
+    try {
+      await navigator.clipboard.writeText(field.value);
+      document.querySelector('#copy-result').textContent = '已複製發布資料。';
+    } catch {
+      field.select();
+      document.querySelector('#copy-result').textContent = '請手動複製選取的資料。';
+    }
+    return;
+  }
   if (action === 'save') {
     if (saving) return;
     saving = true;
