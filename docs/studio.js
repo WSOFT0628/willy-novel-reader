@@ -35,9 +35,8 @@ window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault
 function drawStudio() {
   const book = currentBook();
   const chapter = currentChapter();
-  const selected = studioBooks.reduce((count,item)=>count+(item.live ? item.chapters.filter(entry=>entry.live).length : 0),0);
   app.innerHTML = `<div class="studio-head">
-    <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章 · ${selected} 章選入公開書架</p></div>
+    <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章</p></div>
     <div class="row"><button data-action="theme">日夜模式</button><button data-action="backup">匯出備份</button>
       <label class="button">匯入備份<input type="file" id="import" accept=".json,application/json" hidden></label>
       <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button></div>
@@ -48,7 +47,7 @@ function drawStudio() {
       <div class="row space"><strong>我的作品</strong><button data-action="add-book">新增作品</button></div>
       ${studioBooks.map(item=>`<button class="book-choice ${item.id===bookId?'selected':''}" data-book="${item.id}"><strong>${escape(item.title || '未命名作品')}</strong><br><span class="muted">${escape(item.genre || '未分類')} · ${item.chapters.length} 章</span></button>`).join('')}
       ${book ? `<div class="chapter"><div class="row space"><strong>章節目錄</strong><button data-action="add-chapter">新增章節</button></div>
-      <ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}">${index+1}. ${escape(item.title || '未命名章節')}<br><small>${item.live?'待發布':'草稿'}</small></button></li>`).join('')}</ul>
+      <ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}">${index+1}. ${escape(item.title || '未命名章節')}</button></li>`).join('')}</ul>
       ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
     </aside>
     ${book ? `<section class="workspace">
@@ -58,19 +57,18 @@ function drawStudio() {
         <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
         <label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
         <label>封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
-        <label class="check"><input type="checkbox" data-field="live" ${book.live?'checked':''}>將作品加入公開書架</label>
         <div><button data-action="delete-book">刪除作品</button></div></div>
       </details>
       ${chapter ? `<section class="panel form editor">
-        <div class="row space"><h2>章節編輯</h2><div class="row"><button data-action="preview-chapter">預覽章節</button><button data-action="queue-chapter">${chapter.live?'改回草稿':'加入發布清單'}</button></div></div>
+        <div class="row space"><h2>章節編輯</h2><div class="row"><button data-action="preview-chapter">預覽章節</button></div></div>
         <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
         <label>正文<textarea rows="16" maxlength="50000" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
         <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
       </section>` : '<section class="panel"><p>從左側選擇章節，或新增一章開始寫作。</p></section>'}
     </section>` : '<section class="panel">新增一部作品，開始編寫章節。</section>'}
   </div>
-  <section class="panel publish-bar row space"><div><h2>發布到公開書架</h2><p class="muted">先儲存修改，再到 GitHub 提交公開書架資料。提交後讀者可見。</p></div>
-    <button class="primary" data-action="publish">發布到 GitHub</button></section>
+  <section class="panel publish-bar row space"><div><h2>發布到公開書架</h2><p class="muted">在同一處選擇公開章節並確認發布。</p></div>
+    <button class="primary" data-action="publish">發布到公開書架</button></section>
   <p class="muted">草稿儲存在目前的瀏覽器。換裝置或清除瀏覽資料前，請先匯出備份。</p>
   <dialog id="studio-dialog"><form method="dialog"><button aria-label="關閉視窗">關閉</button></form><div id="dialog-content"></div></dialog>`;
 }
@@ -156,17 +154,35 @@ app.addEventListener('click',async event=>{
     button.textContent = mobile ? '切換桌面版' : '切換手機版';
     return;
   }
-  if (action === 'queue-chapter' && chapter) {
-    if (!chapter.live && (!chapter.title.trim() || !chapter.body.trim())) {status('請先填寫章名和正文。'); return;}
-    chapter.live = !chapter.live;
-    if (chapter.live) book.live = true;
-    changed(); drawStudio(); return;
-  }
   if (action === 'publish') {
     if (dirty) {status('請先儲存修改，再發布。'); return;}
-    const catalog = publicCatalog(studioBooks);
-    const chapters = catalog.reduce((n,item)=>n+item.chapters.length,0);
-    showDialog('<h2>確認公開內容</h2><p>這份資料會以 '+catalog.length+' 部作品、'+chapters+' 章取代目前的公開書架。</p><p>複製下方資料，再到 GitHub 取代原內容並按 Commit changes。</p><textarea id="release-content" rows="7" readonly aria-label="公開書架資料">'+escape(JSON.stringify(catalog,null,2))+'</textarea><div class="row"><button data-action="copy-release">複製發布資料</button><a class="button primary" href="https://github.com/WSOFT0628/willy-novel-reader/edit/main/docs/catalog.json" target="_blank" rel="noopener noreferrer">前往 GitHub 提交</a></div><p id="copy-result" role="status"></p>');
+    const options = studioBooks.map((book,bookIndex)=>'<fieldset><legend>'+escape(book.title)+'</legend>'+
+      (book.chapters.map((chapter,index)=>'<label class="release-choice"><input type="checkbox" data-release-book="'+bookIndex+'" data-release-chapter="'+index+'" '+(book.live&&chapter.live?'checked':'')+' '+(!chapter.body.trim()?'disabled':'')+'> '+escape(chapter.title)+(!chapter.body.trim()?'（尚無正文）':'')+'</label>').join('')||'<p>尚無章節</p>')+'</fieldset>').join('');
+    showDialog('<h2>發布到公開書架</h2><p>選擇要讓讀者看到的章節。勾選章節後，作品會一併上架。取消勾選的章節會在此次提交後下架。</p>'+options+'<button class="primary" data-action="prepare-release">確認公開內容</button><p id="release-error" role="status"></p>');
+    return;
+  }
+  if (action === 'prepare-release') {
+    const selection = structuredClone(studioBooks);
+    selection.forEach(book=>{book.live=false;book.chapters.forEach(chapter=>{chapter.live=false;});});
+    document.querySelectorAll('[data-release-book]:checked').forEach(field=>{
+      const book=selection[Number(field.dataset.releaseBook)];
+      book.live=true;
+      book.chapters[Number(field.dataset.releaseChapter)].live=true;
+    });
+    const catalog=publicCatalog(selection);
+    const chapters=catalog.reduce((n,item)=>n+item.chapters.length,0);
+    if (!chapters && !confirm('這次未選任何章節。若繼續並提交，公開書架將清空。確定繼續？')) return;
+    try {
+      if (readLibrary().revision !== revision) throw new Error('另一個分頁已更新書庫，請重新整理後再發布。');
+      const nextRevision=crypto.randomUUID();
+      localStorage.setItem(storageKey,JSON.stringify({books:selection,revision:nextRevision}));
+      studioBooks=selection;
+      revision=nextRevision;
+    } catch (error) {
+      document.querySelector('#release-error').textContent=error.message;
+      return;
+    }
+    document.querySelector('#dialog-content').innerHTML='<h2>確認公開內容</h2><p>將以 '+catalog.length+' 部作品、'+chapters+' 章更新公開書架。</p><p>複製發布資料，到 GitHub 貼上取代原內容，再按 Commit changes。提交並部署後才會公開。</p><textarea id="release-content" rows="7" readonly aria-label="公開書架資料">'+escape(JSON.stringify(catalog,null,2))+'</textarea><div class="row"><button data-action="copy-release">複製發布資料</button><a class="button primary" href="https://github.com/WSOFT0628/willy-novel-reader/edit/main/docs/catalog.json" target="_blank" rel="noopener noreferrer">前往 GitHub 提交</a></div><p id="copy-result" role="status"></p>';
     return;
   }
   if (action === 'copy-release') {
