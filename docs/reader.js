@@ -1,7 +1,27 @@
 'use strict';
 const app = document.querySelector('#app');
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const validCoverImage = value => typeof value==='string' && value.length<=180000 &&
+  /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 let readerBooks = [];
+function coverMarkup(book) {
+  const artwork=validCoverImage(book.coverImage)?'<img src="'+book.coverImage+'" alt="">':'<span>'+escape(book.title)+'</span>';
+  return '<div class="portrait-cover" data-cover="'+book.cover+'">'+artwork+'</div>';
+}
+function shelfCard(book, featured) {
+  const href='#/book/'+book.id;
+  const last=resumeChapter(book);
+  const start=last||book.chapters[0];
+  const tags=book.genre.split(/[、，,／/]+/).filter(Boolean).slice(0,4);
+  const excerpt=Array.from(book.summary.trim()).slice(0,160).join('');
+  return '<article class="shelf-work'+(featured?' shelf-feature':'')+'"><a class="work-art" href="'+href+'" aria-label="'+escape(book.title)+'">'+coverMarkup(book)+'</a>'+
+    '<div class="shelf-copy"><p class="book-meta">'+book.chapters.length+' 章</p><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
+    (tags.length?'<ul class="genre-tags" aria-label="作品類型">'+tags.map(tag=>'<li>'+escape(tag.trim())+'</li>').join('')+'</ul>':'')+
+    (excerpt?'<p class="shelf-summary">'+escape(excerpt)+'</p>':'')+'<div class="row shelf-actions">'+
+    (start?'<a class="button primary" href="'+href+'/'+start.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'')+
+    '<a class="button" href="'+href+'">作品詳情</a></div></div></article>';
+}
+
 let reading = null;
 let readingMode = localStorage.getItem('willy-reader-mode') === 'page' ? 'page' : 'scroll';
 
@@ -16,8 +36,9 @@ function resumeChapter(book) {
 function drawReader(view,id,key) {
   document.body.classList.toggle('chapter-view',Boolean(key));
   if (!view) {
-    app.innerHTML = '<section class="hero"><h1>小說書房</h1><p>Willy 的原創小說與連載。</p></section><section><div class="section-title"><h2>作品書架</h2></div>'+
-    (readerBooks.length ? '<div class="grid">'+readerBooks.map(book => '<article class="card"><a href="#/book/'+book.id+'"><div class="cover" data-cover="'+book.cover+'">'+escape(book.title)+'</div><div class="cardtext"><p class="muted">'+escape(book.genre || '小說')+' · '+book.chapters.length+' 章</p><p>'+escape(book.summary)+'</p></div></a></article>').join('')+'</div>' : '<p class="panel muted">作品上架後會出現在這裡。</p>')+'</section>';
+    app.innerHTML = '<section class="shelf-heading"><h1>作品書架</h1></section>'+
+      (readerBooks.length ? '<section class="shelf-list">'+readerBooks.map((book,index)=>shelfCard(book,index===0)).join('')+'</section>' :
+        '<p class="panel muted">作品上架後會出現在這裡。</p>');
     return;
   }
   const book = readerBooks.find(item => item.id === id);
@@ -31,7 +52,7 @@ function drawReader(view,id,key) {
     const last=resumeChapter(book);
     const entry=last||book.chapters[0];
     const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
-    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p><p class="work-summary">'+escape(book.summary)+'</p>'+readLink+'</div><h2>章節目錄</h2>'+
+    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p><p class="work-summary">'+escape(book.summary)+'</p>'+readLink+'</div></div><h2>章節目錄</h2>'+
       (book.chapters.length ? '<ol class="list">'+book.chapters.map(item=>'<li><a href="'+toc+'/'+item.id+'">'+escape(item.title)+'</a></li>').join('')+'</ol>' : '<p class="muted">目前尚無公開章節。</p>')+'</article>'; return;
   }
   const chapter = book.chapters[index];

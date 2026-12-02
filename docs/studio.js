@@ -1,11 +1,13 @@
 
 'use strict';
+const validCoverImage = value => typeof value==='string' && value.length<=180000 &&
+  /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+={0,2}$/.test(value);
 const validText = (value, max) => typeof value === 'string' && value.length <= max;
 const validId = value => typeof value === 'string' && /^[a-z0-9-]{1,80}$/.test(value);
 function isValidLibrary(books) {
   return Array.isArray(books) && books.length <= 100 && new Set(books.map(book => book?.id)).size === books.length &&
     books.every(book => book && validId(book.id) && validText(book.title, 100) && book.title.trim() &&
-      validText(book.genre, 40) && validText(book.summary, 2000) && [0,1,2].includes(book.cover) &&
+      validText(book.genre, 40) && validText(book.summary, 2000) && [0,1,2].includes(book.cover) && (book.coverImage===undefined || validCoverImage(book.coverImage)) &&
       typeof book.live === 'boolean' && Array.isArray(book.chapters) && book.chapters.length <= 500 &&
       new Set(book.chapters.map(chapter => chapter?.id)).size === book.chapters.length &&
       book.chapters.every(chapter => chapter && validId(chapter.id) && validText(chapter.title, 100) &&
@@ -51,12 +53,15 @@ function drawStudio() {
       ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
     </aside>
     ${book ? `<section class="workspace">
-      <div class="cover work-cover" data-cover="${book.cover}"><div><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽閱讀頁</button></div>
+      <div class="cover work-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img class="studio-thumb" src="'+book.coverImage+'" alt="">':''}<div class="studio-work-title"><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽閱讀頁</button></div>
       <details class="panel meta" ${chapter?'':'open'}><summary>作品設定</summary>
         <div class="form meta-grid"><label>作品名稱<input maxlength="100" data-field="title" value="${escape(book.title)}"></label>
         <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
         <label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
-        <label>封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
+        <div class="cover-editor">
+          <div class="portrait-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img src="'+book.coverImage+'" alt="目前的作品封面">':'<span>封面預覽</span>'}</div>
+          <div><strong>作品封面</strong><p class="muted">建議直式 2:3。支援 JPG、PNG、WebP，會自動縮圖。</p><div class="row"><button data-action="pick-cover">${book.coverImage?'更換封面':'上傳封面'}</button>${book.coverImage?'<button data-action="clear-cover">移除封面</button>':''}</div><input id="cover-upload" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+        </div><label>預設封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
         <div><button data-action="delete-book">刪除作品</button></div></div>
       </details>
       ${chapter ? `<section class="panel form editor">
@@ -85,7 +90,7 @@ function openReaderPreview(book, chapterKey) {
   frame.addEventListener('load',()=>{
     frame.contentWindow.postMessage({type:'willy-studio-preview',books:[book]},location.origin);
   },{once:true});
-  frame.src = './index.html?preview=studio&layout=20261202-design#/book/'+book.id+(chapterKey?'/'+chapterKey:'');
+  frame.src = './index.html?preview=studio&layout=20261202-cover#/book/'+book.id+(chapterKey?'/'+chapterKey:'');
   body.replaceChildren(frame);
   const layout = document.createElement('button');
   layout.type = 'button';
@@ -214,8 +219,8 @@ function showDeploymentStatus(result,catalog,message) {
   }
 }
 function publicCatalog(books) {
-  return books.filter(book=>book.live).map(({id,title,genre,summary,cover,chapters})=>({
-    id,title,genre,summary,cover,
+  return books.filter(book=>book.live).map(({id,title,genre,summary,cover,coverImage,chapters})=>({
+    id,title,genre,summary,cover,...(validCoverImage(coverImage)?{coverImage}:{}),
     chapters:chapters.filter(chapter=>chapter.live).map(({id,title,body})=>({id,title,body}))
   }));
 }
@@ -235,7 +240,45 @@ app.addEventListener('input',event=>{
   if (key === 'body') document.querySelector('#word-count').textContent = countText(field.value)+' 字元';
   changed();
 });
+async function resizeCover(file) {
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>12000000) {
+    throw new Error('請選擇 12 MB 以下的 JPG、PNG 或 WebP 圖片。');
+  }
+  const image=await createImageBitmap(file);
+  try {
+    const canvas=document.createElement('canvas');
+    const context=canvas.getContext('2d',{alpha:false});
+    if (!context) throw new Error('瀏覽器無法處理封面圖片。');
+    for (const edge of [800,640,480,320]) {
+      const scale=Math.min(1,edge/Math.max(image.width,image.height));
+      canvas.width=Math.max(1,Math.round(image.width*scale));
+      canvas.height=Math.max(1,Math.round(image.height*scale));
+      context.fillStyle='#f1ede3';
+      context.fillRect(0,0,canvas.width,canvas.height);
+      context.drawImage(image,0,0,canvas.width,canvas.height);
+      const data=canvas.toDataURL('image/webp',0.82);
+      if (validCoverImage(data)) return data;
+    }
+    throw new Error('這張封面無法縮到可發布的大小。');
+  } finally { image.close(); }
+}
 app.addEventListener('change',async event=>{
+  if (event.target.id==='cover-upload') {
+    const book=currentBook();
+    const file=event.target.files[0];
+    if (!book || !file) return;
+    const previous=book.coverImage;
+    status('正在處理封面…');
+    try {
+      const cover=await resizeCover(file);
+      if (!studioBooks.includes(book) || book.coverImage!==previous) return;
+      book.coverImage=cover;
+      changed();
+      if (currentBook()===book) drawStudio();
+    } catch (error) { status(error.message || '無法讀取這張封面。'); }
+    finally { event.target.value=''; }
+    return;
+  }
   if (event.target.id !== 'import' || !event.target.files[0]) return;
   try {
     const file = event.target.files[0];
@@ -255,6 +298,8 @@ app.addEventListener('click',async event=>{
   if (button.dataset.chapter) {chapterId=button.dataset.chapter; drawStudio(); return;}
   const book = currentBook();
   const chapter = currentChapter();
+  if (action === 'pick-cover' && book) { app.querySelector('#cover-upload').click(); return; }
+  if (action === 'clear-cover' && book) { delete book.coverImage; changed(); drawStudio(); return; }
   if (action === 'import') {
     app.querySelector('#import').click();
     return;
