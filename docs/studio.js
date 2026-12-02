@@ -100,6 +100,119 @@ function openReaderPreview(book, chapterKey) {
   },{once:true});
   dialog.showModal();
 }
+const githubCatalog = 'https://api.github.com/repos/WSOFT0628/willy-novel-reader/contents/docs/catalog.json';
+
+function showReleaseConfirmation(catalog, chapters) {
+  const content=document.querySelector('#dialog-content');
+  content.innerHTML='<h2>確認公開內容</h2><p>本次公開書架將包含 '+catalog.length+' 部作品、'+chapters+' 章。</p>'+
+    '<ul>'+catalog.map(book=>'<li>'+escape(book.title)+'<ul>'+book.chapters.map(chapter=>'<li>'+escape(chapter.title)+'</li>').join('')+'</ul></li>').join('')+'</ul>'+
+    '<form id="github-release"><label>GitHub 發布權杖 <input name="token" type="password" required autocomplete="off" spellcheck="false"></label>'+
+    '<button class="primary" type="submit">確認發布</button></form>'+
+    '<details><summary>首次設定發布權杖</summary><p>在 GitHub 建立 Fine-grained token。Resource owner 選 WSOFT0628，Repository access 選 Only select repositories，指定 willy-novel-reader，Contents 設為 Read and write。把產生的權杖貼到上方欄位。</p>'+
+    '<a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">開啟 GitHub 權杖設定</a></details>'+
+    '<p id="release-result" role="status"></p>';
+  content.querySelector('#github-release').addEventListener('submit',event=>submitRelease(event,catalog));
+}
+
+function decodeCatalog(file) {
+  if (file.encoding!=='base64' || !file.sha || typeof file.content!=='string') throw new Error('無法讀取目前的公開書架，請稍後再試。');
+  const bytes=Uint8Array.from(atob(file.content),character=>character.charCodeAt(0));
+  const catalog=JSON.parse(new TextDecoder().decode(bytes));
+  if (!Array.isArray(catalog)) throw new Error('目前的公開書架格式無法辨識。');
+  return catalog;
+}
+function encodeCatalog(value) {
+  const bytes=new TextEncoder().encode(JSON.stringify(value,null,2)+'\n');
+  if (bytes.length>1000000) throw new Error('公開書架超出目前支援的 1 MB 上限。');
+  let binary='';
+  for (let offset=0;offset<bytes.length;offset+=8192) {
+    binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
+  }
+  return btoa(binary);
+}
+async function submitRelease(event, catalog) {
+  event.preventDefault();
+  const form=event.currentTarget;
+  const field=form.elements.namedItem('token');
+  const submit=form.querySelector('button');
+  const result=document.querySelector('#release-result');
+  const dialog=document.querySelector('#studio-dialog');
+  const token=field.value.trim();
+  if (submit.disabled) return;
+  if (!/^github_pat_[A-Za-z0-9_]+$/.test(token)) {
+    result.textContent='請輸入 GitHub 的 Fine-grained 發布權杖。';
+    return;
+  }
+  const headers={Accept:'application/vnd.github+json',Authorization:'Bearer '+token};
+  submit.disabled=true;
+  field.disabled=true;
+  const close=dialog.querySelector('button[aria-label="關閉視窗"]');
+  close.disabled=true;
+  const preventClose=event=>event.preventDefault();
+  dialog.addEventListener('cancel',preventClose);
+  result.textContent='正在核對 GitHub 上的公開書架…';
+  try {
+    const encoded=encodeCatalog(catalog);
+    const existing=await fetch(githubCatalog+'?ref=main',{headers,cache:'no-store',redirect:'error'});
+    if (!existing.ok) throw new Error(githubReleaseError(existing.status));
+    const file=await existing.json();
+    const published=decodeCatalog(file);
+    if (JSON.stringify(published)===JSON.stringify(catalog)) {
+      showDeploymentStatus(result,catalog,'GitHub 已經是這個版本。');
+      return;
+    }
+    const omitted=published.flatMap(book=>book.chapters.filter(chapter=>
+      !catalog.find(candidate=>candidate.id===book.id)?.chapters.some(candidate=>candidate.id===chapter.id)
+    ).map(chapter=>book.title+'／'+chapter.title));
+    if (omitted.length && !confirm('以下 '+omitted.length+' 章會從公開書架下架：\n'+omitted.slice(0,8).join('\n')+(omitted.length>8?'\n…':'')+'\n確定繼續？')) {
+      result.textContent='已取消發布。';
+      return;
+    }
+    result.textContent='正在提交公開書架…';
+    const write=await fetch(githubCatalog,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',
+      body:JSON.stringify({message:'Publish Willy novel bookshelf',branch:'main',sha:file.sha,content:encoded})});
+    if (!write.ok) throw new Error(githubReleaseError(write.status));
+    showDeploymentStatus(result,catalog,'已提交 GitHub。');
+  } catch (error) {
+    result.textContent=error instanceof TypeError?'連線中斷。請再按一次確認，系統會先核對 GitHub 是否已收到提交。':error.message;
+  } finally {
+    field.value='';
+    field.disabled=false;
+    submit.disabled=false;
+    close.disabled=false;
+    dialog.removeEventListener('cancel',preventClose);
+  }
+}
+function githubReleaseError(statusCode) {
+  if ([401,403,404].includes(statusCode)) return 'GitHub 拒絕存取。請確認權杖有效，且 willy-novel-reader 已授予 Contents 讀寫權限。';
+  if ([409,422].includes(statusCode)) return 'GitHub 暫時拒絕這次提交。若有人同時更新公開書架，請重新核對章節再發布。';
+  return 'GitHub 暫時無法處理發布（HTTP '+statusCode+'）。';
+}
+function showDeploymentStatus(result,catalog,message) {
+  result.textContent=message+' 正在等待 GitHub Pages 更新。';
+  const check=document.createElement('button');
+  check.type='button';
+  check.textContent='檢查是否已上線';
+  result.parentElement.querySelector('[data-deployment-check]')?.remove();
+  check.dataset.deploymentCheck='';
+  result.after(check);
+  const verify=async()=>{
+    try {
+      const response=await fetch('./catalog.json?verify='+Date.now(),{cache:'no-store'});
+      if (response.ok && JSON.stringify(await response.json())===JSON.stringify(catalog)) {
+        result.textContent='已上線，讀者現在可以看到這個版本。';
+        check.remove();
+        return;
+      }
+    } catch {}
+    result.textContent=message+' 公開書架尚未更新，可稍後再檢查。';
+  };
+  check.addEventListener('click',verify);
+  verify();
+  for (const delay of [15000,30000,60000]) {
+    setTimeout(()=>{if (check.isConnected) verify();},delay);
+  }
+}
 function publicCatalog(books) {
   return books.filter(book=>book.live).map(({id,title,genre,summary,cover,chapters})=>({
     id,title,genre,summary,cover,
@@ -196,18 +309,7 @@ app.addEventListener('click',async event=>{
       document.querySelector('#release-error').textContent=error.message;
       return;
     }
-    document.querySelector('#dialog-content').innerHTML='<h2>確認公開內容</h2><p>將以 '+catalog.length+' 部作品、'+chapters+' 章更新公開書架。</p><p>複製發布資料，到 GitHub 貼上取代原內容，再按 Commit changes。提交並部署後才會公開。</p><textarea id="release-content" rows="7" readonly aria-label="公開書架資料">'+escape(JSON.stringify(catalog,null,2))+'</textarea><div class="row"><button data-action="copy-release">複製發布資料</button><a class="button primary" href="https://github.com/WSOFT0628/willy-novel-reader/edit/main/docs/catalog.json" target="_blank" rel="noopener noreferrer">前往 GitHub 提交</a></div><p id="copy-result" role="status"></p>';
-    return;
-  }
-  if (action === 'copy-release') {
-    const field = document.querySelector('#release-content');
-    try {
-      await navigator.clipboard.writeText(field.value);
-      document.querySelector('#copy-result').textContent = '已複製發布資料。';
-    } catch {
-      field.select();
-      document.querySelector('#copy-result').textContent = '請手動複製選取的資料。';
-    }
+    showReleaseConfirmation(catalog, chapters);
     return;
   }
   if (action === 'save') {
