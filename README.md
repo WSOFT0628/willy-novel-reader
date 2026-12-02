@@ -1,7 +1,7 @@
 # Willy 小說書房
 
-公開閱讀端。GitHub Pages 從 `main` 的 `/docs` 部署。
+GitHub Pages 從 `main` 的 `/docs` 部署。作者工作台位於 `docs/studio.html`。
 
-`docs/catalog.json` 只收錄作者已選擇公開的作品與章節。作者工作台和草稿保存在私人網站。讀者站不會自動將工作台草稿同步至 GitHub。
+草稿儲存於目前瀏覽器，可用工作台的 JSON 匯出與匯入功能備份或移轉。工作台不會將草稿寫到 GitHub，也不會修改公開書架。從舊工作台匯出的備份可在這裡匯入。
 
-每部作品包含 `id`、`title`、`genre`、`summary`、`cover`（0、1 或 2）與 `chapters`。章節包含 `id`、`title` 與 `body`。作品與章節 ID 使用小寫英數與連字號，發布後保留原 ID 以維持閱讀連結。
+`docs/catalog.json` 是公開讀者站的資料來源，只應放入作者已選擇公開的作品和章節。
