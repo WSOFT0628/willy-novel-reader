@@ -32,14 +32,14 @@ function status(text) {
   const node = document.querySelector('.notice');
   if (node) node.textContent = text;
 }
-function changed() { dirty = true; status('有尚未儲存的修改。'); }
+function changed() { dirty = true; status('有尚未儲存的修改。'); queueCloudSave(); }
 window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault();});
 function drawStudio() {
   const book = currentBook();
   const chapter = currentChapter();
   app.innerHTML = `<div class="studio-head">
     <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章</p></div>
-    <div class="row studio-actions"><button data-action="theme">日夜模式</button><details class="tools-menu"><summary class="button">備份</summary><div class="panel"><button data-action="backup">匯出 JSON</button>
+    <div class="row studio-actions"><button data-action="cloud">雲端存稿</button><button data-action="theme">日夜模式</button><details class="tools-menu"><summary class="button">備份</summary><div class="panel"><button data-action="backup">匯出 JSON</button>
       <button data-action="import">匯入備份</button><input type="file" id="import" accept=".json,application/json" hidden></div></details><button data-action="publish">發布到公開書架</button>
       <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button></div>
   </div>
@@ -357,6 +357,12 @@ app.addEventListener('click',async event=>{
     showReleaseConfirmation(catalog, chapters);
     return;
   }
+  if (action === 'cloud') { showCloudPanel(); return; }
+  if (action === 'cloud-login') { await cloudAction(signInCloud); return; }
+  if (action === 'cloud-upload') { await cloudAction(seedCloud); return; }
+  if (action === 'cloud-load') { await cloudAction(loadCloudVersion); return; }
+  if (action === 'cloud-retry') { await cloudAction(syncCloud); return; }
+  if (action === 'cloud-logout') { await cloudAction(signOutCloud); return; }
   if (action === 'save') {
     if (saving) return;
     saving = true;
@@ -369,7 +375,8 @@ app.addEventListener('click',async event=>{
       const data = {books:JSON.parse(snapshot),revision:crypto.randomUUID()};
       if (!isValidLibrary(data.books)) throw new Error('請確認作品和章節都已填寫名稱。');
       localStorage.setItem(storageKey, JSON.stringify(data));
-      revision = data.revision; dirty = snapshot !== JSON.stringify(studioBooks); status(dirty?'已儲存前一批修改，仍有新修改尚未儲存。':'已儲存。');
+      revision = data.revision; dirty = snapshot !== JSON.stringify(studioBooks); status(dirty?'已儲存前一批修改，仍有新修改尚未儲存。':'已存到此裝置。');
+      if (cloudReady) await syncCloud();
     } catch(error) {status(error.message);}
     finally {saving=false; drawStudio();}
     return;
@@ -395,6 +402,203 @@ app.addEventListener('click',async event=>{
   changed(); drawStudio();
 });
 
+// Cloud access is enabled after the project URL and publishable key are configured.
+const cloudConfig=window.willyCloudConfig || {};
+let cloudClient;
+let cloudUser;
+let cloudRevision;
+let cloudReady=false;
+let cloudConflict=false;
+let cloudBusy=false;
+let cloudTimer;
+let cloudMessage='';
+const cloudConfigured=Boolean(cloudConfig.url && cloudConfig.key);
+const cloudMarkKey=()=>storageKey+':cloud:'+cloudUser.id;
+function cloudComparable(value) {
+  return JSON.stringify(value,(_,item)=>item && typeof item==='object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key=>[key,item[key]])) : item);
+}
+function sameCloudBooks(a,b) {return cloudComparable(a)===cloudComparable(b);}
+function cloudMark() {
+  try {return JSON.parse(localStorage.getItem(cloudMarkKey()))||{};} catch {return {};}
+}
+function markCloud(remote,local) {
+  localStorage.setItem(cloudMarkKey(),JSON.stringify({remote,local}));
+}
+function cloudStatus(message) {
+  cloudMessage=message;
+  status(message);
+  const field=document.querySelector('#cloud-state');
+  if (field) field.textContent=message;
+}
+function showCloudPanel() {
+  let controls='';
+  if (cloudConfigured && !cloudUser) controls='<button data-action="cloud-login">使用 GitHub 登入</button>';
+  if (cloudUser) {
+    controls='<button data-action="cloud-logout">登出</button>';
+    if (cloudConflict) controls+='<button data-action="backup">匯出本機稿件</button><button data-action="cloud-load">載入雲端版本</button>';
+    else if (cloudReady) controls+='<button data-action="cloud-retry">立即同步</button>';
+    else if (cloudRevision===null) controls+='<button data-action="cloud-upload">上傳此裝置書庫</button>';
+    else controls+='<button data-action="cloud-load">重新讀取雲端</button>';
+  }
+  const info=cloudMessage || (cloudConfigured?'登入後可在不同裝置開啟同一份書庫。':'雲端尚未啟用。現有書庫仍可在此裝置編輯與備份。');
+  showDialog('<h2>雲端存稿</h2><p id="cloud-state" role="status">'+escape(info)+'</p><div class="row">'+controls+'</div>');
+}
+async function cloudAction(task) {
+  try {
+    await task();
+    if (document.querySelector('#studio-dialog')?.open) showCloudPanel();
+  } catch (error) {cloudStatus(error.message||'雲端暫時無法使用。');}
+}
+async function initCloud() {
+  if (!cloudConfigured) return;
+  const {createClient}=await import('https://esm.sh/@supabase/supabase-js@2.49.4?bundle');
+  cloudClient=createClient(cloudConfig.url,cloudConfig.key,{
+    auth:{flowType:'pkce',storageKey:'willy-novel-reader-author-session'}
+  });
+  const {data,error}=await cloudClient.auth.getSession();
+  if (error) throw error;
+  if (!data.session) return;
+  const user=await cloudClient.auth.getUser();
+  if (user.error) throw user.error;
+  if (!user.data.user.identities?.some(identity=>identity.provider==='github'&&String(identity.identity_data?.provider_id??identity.identity_data?.sub)==='100460329')) {
+    await cloudClient.auth.signOut({scope:'local'});
+    throw new Error('請使用 Willy 小說書房的 GitHub 作者帳號登入。');
+  }
+  cloudUser=user.data.user;
+  await connectCloud();
+}
+async function signInCloud() {
+  if (!cloudClient) throw new Error('登入服務尚未就緒，請重新整理。');
+  if (dirty) throw new Error('登入前請先儲存目前的修改。');
+  const {error}=await cloudClient.auth.signInWithOAuth({
+    provider:'github',options:{redirectTo:new URL('./studio.html',location.href).href}
+  });
+  if (error) throw error;
+}
+async function signOutCloud() {
+  if (cloudBusy || saving) throw new Error('請等待目前的儲存完成。');
+  const {error}=await cloudClient.auth.signOut({scope:'local'});
+  if (error) throw error;
+  clearTimeout(cloudTimer);
+  cloudUser=null;
+  cloudReady=false;
+  cloudConflict=false;
+  cloudStatus('已登出。此裝置的副本仍保留。');
+}
+async function readCloud() {
+  const {data,error}=await cloudClient.from('author_libraries').select('books,revision')
+    .eq('owner_id',cloudUser.id).maybeSingle();
+  if (error) throw error;
+  if (data && !isValidLibrary(data.books)) throw new Error('雲端書庫格式無法辨識，本機稿件已保留。');
+  return data;
+}
+function cacheCloud(data) {
+  if (readLibrary().revision!==revision || dirty) throw new Error('本機稿件已更新，請先儲存或匯出備份。');
+  const local=crypto.randomUUID();
+  localStorage.setItem(storageKey,JSON.stringify({books:data.books,revision:local}));
+  studioBooks=data.books;
+  revision=local;
+  markCloud(data.revision,local);
+  if (!currentBook()) bookId=studioBooks[0]?.id || '';
+  if (!currentChapter()) chapterId='';
+}
+async function connectCloud() {
+  const data=await readCloud();
+  cloudRevision=data?.revision??null;
+  if (!data) {cloudStatus('已登入。首次使用請選「上傳此裝置書庫」。');return;}
+  const mark=cloudMark();
+  if (!dirty && sameCloudBooks(data.books,studioBooks)) {
+    markCloud(data.revision,revision);
+  } else if (!dirty && (revision===null || revision===mark.local)) {
+    cacheCloud(data);
+    if (!document.querySelector('#studio-dialog')?.open) drawStudio();
+  } else if (mark.remote!==data.revision || dirty) {
+    cloudConflict=true;
+    cloudStatus('本機和雲端都有不同版本。可先匯出本機稿件，再載入雲端版本。');
+    return;
+  }
+  cloudReady=true;
+  if (cloudMark().local!==revision) await syncCloud();
+  else cloudStatus('已同步。');
+}
+async function seedCloud() {
+  if (dirty) throw new Error('請先儲存目前的修改，再上傳書庫。');
+  if (cloudRevision!==null || cloudBusy) return;
+  if (!confirm('將此裝置的作品與草稿存入你的私人雲端書庫？')) return;
+  await syncCloud(true);
+}
+async function loadCloudVersion() {
+  if (dirty || saving || cloudBusy) throw new Error('請先儲存或匯出本機稿件。');
+  const data=await readCloud();
+  if (!data) throw new Error('目前沒有雲端書庫。');
+  if (!sameCloudBooks(data.books,studioBooks)
+      && !confirm('用雲端版本取代這台裝置的工作台書庫？如要留存本機版本，請先匯出備份。')) return;
+  cacheCloud(data);
+  cloudRevision=data.revision;
+  cloudReady=true;
+  cloudConflict=false;
+  cloudStatus('已載入雲端書庫。');
+  document.querySelector('#studio-dialog')?.close();
+  drawStudio();
+}
+async function syncCloud(initial=false) {
+  if (!cloudUser || cloudBusy || cloudConflict || (!initial && !cloudReady)) return;
+  if (dirty) throw new Error('請先儲存目前的修改。');
+  const local=readLibrary();
+  if (local.revision!==revision) throw new Error('另一個分頁已儲存。請重新整理再同步。');
+  if (!initial && cloudMark().local===revision) return;
+  cloudBusy=true;
+  const nextRevision=crypto.randomUUID();
+  cloudStatus('正在同步雲端…');
+  try {
+    const table=cloudClient.from('author_libraries');
+    const payload={books:local.books,revision:nextRevision,updated_at:new Date().toISOString()};
+    const request=initial
+      ? table.insert({...payload,owner_id:cloudUser.id})
+      : table.update(payload).eq('owner_id',cloudUser.id).eq('revision',cloudRevision);
+    const {data,error}=await request.select('revision').maybeSingle();
+    if (error && error.code!=='23505') throw error;
+    if (!data) {
+      const remote=await readCloud();
+      if (remote && sameCloudBooks(remote.books,local.books)) {
+        cloudRevision=remote.revision;
+      } else {
+        cloudReady=false;
+        cloudConflict=true;
+        cloudStatus('另一台裝置已更新雲端。這次修改已留在本機，可先匯出備份再載入雲端版本。');
+        return;
+      }
+    } else cloudRevision=data.revision;
+    markCloud(cloudRevision,local.revision);
+    cloudReady=true;
+    cloudStatus(dirty?'上一版已同步，新的修改正在等待儲存。':'已同步。');
+  } catch (error) {
+    cloudStatus('已存到此裝置，雲端待同步。連線後可按「立即同步」。');
+    if (initial) throw error;
+  } finally {
+    cloudBusy=false;
+    if (dirty) queueCloudSave();
+  }
+}
+function queueCloudSave() {
+  if (!cloudReady) return;
+  clearTimeout(cloudTimer);
+  cloudTimer=setTimeout(async()=>{
+    if (saving || cloudBusy) {queueCloudSave();return;}
+    if (!dirty || !isValidLibrary(studioBooks)) return;
+    try {
+      if (readLibrary().revision!==revision) throw new Error('另一個分頁已儲存。請先匯出備份。');
+      const next=crypto.randomUUID();
+      localStorage.setItem(storageKey,JSON.stringify({books:studioBooks,revision:next}));
+      revision=next;
+      dirty=false;
+      await syncCloud();
+    } catch (error) {cloudStatus(error.message);}
+  },1500);
+}
+window.addEventListener('online',()=>{if(cloudReady&&!dirty) syncCloud().catch(error=>cloudStatus(error.message));});
+
 const storageKey = 'wsoft0628:willy-novel-reader:studio-v1';
 const starterBooks = [
   {id:'smoke-frost',title:'煙火與霜',genre:'都市奇幻',summary:'',cover:0,live:false,chapters:[]},
@@ -418,3 +622,4 @@ try {
 } finally {
   app.removeAttribute('aria-busy');
 }
+if (studioBooks) initCloud().catch(error=>cloudStatus(error.message));
