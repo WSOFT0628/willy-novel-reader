@@ -52,14 +52,7 @@ async function start() {
     const response = await fetch('./catalog.json',{cache:'no-cache'});
     if (!response.ok) throw new Error('無法讀取作品書架。');
     readerBooks = await response.json();
-    const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,80}$/.test(id);
-    if (!Array.isArray(readerBooks) || !readerBooks.every(book => book && validId(book.id) &&
-      [0,1,2].includes(book.cover) && Array.isArray(book.chapters) &&
-      book.chapters.every(chapter => chapter && validId(chapter.id)))) {
-      throw new Error('暫時無法顯示作品書架。');
-    }
-    render();
-    window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render();});
+    showBooks(readerBooks);
   } catch (error) {
     const notice = document.createElement('p');
     notice.className = 'panel';
@@ -69,4 +62,27 @@ async function start() {
     app.removeAttribute('aria-busy');
   }
 }
-start();
+function showBooks(books) {
+  readerBooks = books;
+    const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,80}$/.test(id);
+    if (!Array.isArray(readerBooks) || !readerBooks.every(book => book && validId(book.id) &&
+      [0,1,2].includes(book.cover) && Array.isArray(book.chapters) &&
+      book.chapters.every(chapter => chapter && validId(chapter.id)))) {
+      throw new Error('暫時無法顯示作品書架。');
+    }
+  render();
+  app.removeAttribute('aria-busy');
+  window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render();});
+}
+
+const embeddedPreview = window.parent !== window && new URLSearchParams(location.search).get('preview') === 'studio';
+if (embeddedPreview) {
+  document.querySelector('a[href="./studio.html"]')?.remove();
+  window.addEventListener('message',event=>{
+    if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== 'willy-studio-preview') return;
+    try { showBooks(event.data.books); }
+    catch (error) { app.textContent = error.message; app.removeAttribute('aria-busy'); }
+  },{once:false});
+} else {
+  start();
+}

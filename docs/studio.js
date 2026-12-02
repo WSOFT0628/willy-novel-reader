@@ -52,7 +52,7 @@ function drawStudio() {
       ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
     </aside>
     ${book ? `<section class="workspace">
-      <div class="cover work-cover" data-cover="${book.cover}"><div><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽作品</button></div>
+      <div class="cover work-cover" data-cover="${book.cover}"><div><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽閱讀頁</button></div>
       <details class="panel meta" ${chapter?'':'open'}><summary>作品設定</summary>
         <div class="form meta-grid"><label>作品名稱<input maxlength="100" data-field="title" value="${escape(book.title)}"></label>
         <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
@@ -78,6 +78,31 @@ const countText = body => Array.from(body.replace(/\s/g,'')).length.toLocaleStri
 function showDialog(content) {
   const dialog = document.querySelector('#studio-dialog');
   dialog.querySelector('#dialog-content').innerHTML = content;
+  dialog.showModal();
+}
+function openReaderPreview(book, chapterKey) {
+  const dialog = document.querySelector('#studio-dialog');
+  dialog.classList.add('reading-preview');
+  const body = dialog.querySelector('#dialog-content');
+  const frame = document.createElement('iframe');
+  frame.id = 'reader-preview';
+  frame.title = '小說公開閱讀版面預覽';
+  frame.addEventListener('load',()=>{
+    frame.contentWindow.postMessage({type:'willy-studio-preview',books:[book]},location.origin);
+  },{once:true});
+  frame.src = './index.html?preview=studio#/book/'+book.id+(chapterKey?'/'+chapterKey:'');
+  body.replaceChildren(frame);
+  const layout = document.createElement('button');
+  layout.type = 'button';
+  layout.dataset.action = 'preview-layout';
+  layout.setAttribute('aria-pressed','false');
+  layout.textContent = '切換手機版';
+  dialog.querySelector('form').prepend(layout);
+  dialog.addEventListener('close',()=>{
+    dialog.classList.remove('reading-preview');
+    layout.remove();
+    body.replaceChildren();
+  },{once:true});
   dialog.showModal();
 }
 function publicCatalog(books) {
@@ -120,12 +145,15 @@ app.addEventListener('click',async event=>{
     localStorage.setItem('novel-mode',document.body.dataset.mode);
     return;
   }
-  if (action === 'preview-book' && book) {
-    showDialog('<article class="reader"><div class="cover" data-cover="'+book.cover+'">'+escape(book.title)+'</div><p>'+escape(book.genre)+'</p><p class="prose">'+escape(book.summary)+'</p><h3>章節目錄</h3><ol>'+book.chapters.map(item=>'<li>'+escape(item.title)+'</li>').join('')+'</ol></article>');
+  if (book && (action === 'preview-book' || (action === 'preview-chapter' && chapter))) {
+    openReaderPreview(book, chapter?.id || book.chapters[0]?.id || '');
     return;
   }
-  if (action === 'preview-chapter' && chapter) {
-    showDialog('<article class="reader"><p class="muted">'+escape(book.title)+'</p><h1>'+escape(chapter.title)+'</h1><div class="prose">'+(escape(chapter.body)||'尚無正文。')+'</div></article>');
+  if (action === 'preview-layout') {
+    const frame = document.querySelector('#reader-preview');
+    const mobile = frame.classList.toggle('phone');
+    button.setAttribute('aria-pressed',String(mobile));
+    button.textContent = mobile ? '切換桌面版' : '切換手機版';
     return;
   }
   if (action === 'queue-chapter' && chapter) {
