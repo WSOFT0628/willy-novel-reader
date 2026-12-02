@@ -8,9 +8,15 @@ let readingMode = localStorage.getItem('willy-reader-mode') === 'page' ? 'page' 
 let fontSize = Math.max(16,Math.min(30,Number(localStorage.getItem('novel-font')) || 18));
 document.body.dataset.mode = localStorage.getItem('novel-mode') || 'day';
 
+function resumeChapter(book) {
+  if (embeddedPreview) return null;
+  const last=localStorage.getItem('willy-last-chapter:'+book.id);
+  return book.chapters.find(chapter=>chapter.id===last) || null;
+}
 function drawReader(view,id,key) {
+  document.body.classList.toggle('chapter-view',Boolean(key));
   if (!view) {
-    app.innerHTML = '<section class="hero"><h1>小說書房</h1><p>都市奇幻、職場故事與原創連載。</p></section><section><div class="section-title"><h2>作品書架</h2></div>'+
+    app.innerHTML = '<section class="hero"><h1>小說書房</h1><p>Willy 的原創小說與連載。</p></section><section><div class="section-title"><h2>作品書架</h2></div>'+
     (readerBooks.length ? '<div class="grid">'+readerBooks.map(book => '<article class="card"><a href="#/book/'+book.id+'"><div class="cover" data-cover="'+book.cover+'">'+escape(book.title)+'</div><div class="cardtext"><p class="muted">'+escape(book.genre || '小說')+' · '+book.chapters.length+' 章</p><p>'+escape(book.summary)+'</p></div></a></article>').join('')+'</div>' : '<p class="panel muted">作品上架後會出現在這裡。</p>')+'</section>';
     return;
   }
@@ -22,11 +28,15 @@ function drawReader(view,id,key) {
   const toc = '#/book/'+book.id;
   const chapterLink = (item,label) => '<a class="button" href="'+toc+'/'+item.id+'">'+label+'</a>';
   if (!key) {
-    app.innerHTML = '<article class="reader"><a href="#/">作品書架</a><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+'</p><p style="white-space:pre-wrap">'+escape(book.summary)+'</p><h2>章節目錄</h2>'+
+    const last=resumeChapter(book);
+    const entry=last||book.chapters[0];
+    const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
+    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p><p class="work-summary">'+escape(book.summary)+'</p>'+readLink+'</div><h2>章節目錄</h2>'+
       (book.chapters.length ? '<ol class="list">'+book.chapters.map(item=>'<li><a href="'+toc+'/'+item.id+'">'+escape(item.title)+'</a></li>').join('')+'</ol>' : '<p class="muted">目前尚無公開章節。</p>')+'</article>'; return;
   }
   const chapter = book.chapters[index];
-  app.innerHTML = '<article class="reader"><div class="row space"><a href="'+toc+'">'+escape(book.title)+' · 目錄</a><div class="row"><button data-action="smaller" aria-label="縮小字級">小字</button><button data-action="larger" aria-label="放大字級">大字</button><button data-action="reader-mode">'+(readingMode==='page'?'連續捲動':'左右翻頁')+'</button><button data-action="theme">切換日夜模式</button></div></div><h1>'+
+  if (!embeddedPreview) localStorage.setItem('willy-last-chapter:'+book.id,chapter.id);
+  app.innerHTML = '<article class="reader chapter-reader"><div class="row space reader-tools"><a class="context-link" href="'+toc+'">'+escape(book.title)+' · 目錄</a><details class="reader-settings"><summary class="button">閱讀設定</summary><div class="row panel"><button data-action="smaller" aria-label="縮小字級">小字</button><button data-action="larger" aria-label="放大字級">大字</button><button data-action="reader-mode">'+(readingMode==='page'?'連續捲動':'左右翻頁')+'</button><button data-action="theme">切換日夜模式</button></div></details></div><h1>'+
     escape(chapter.title)+'</h1><div class="row space reading-control"><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
     (index>0 ? chapterLink(book.chapters[index-1],'上一章') : '')+'<a class="button" href="'+toc+'">目錄</a>'+
     (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章'):'')+'</nav></article>';

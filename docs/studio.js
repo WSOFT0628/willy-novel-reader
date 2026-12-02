@@ -37,17 +37,17 @@ function drawStudio() {
   const chapter = currentChapter();
   app.innerHTML = `<div class="studio-head">
     <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章</p></div>
-    <div class="row"><button data-action="theme">日夜模式</button><button data-action="backup">匯出備份</button>
-      <label class="button">匯入備份<input type="file" id="import" accept=".json,application/json" hidden></label>
+    <div class="row studio-actions"><button data-action="theme">日夜模式</button><details class="tools-menu"><summary class="button">備份</summary><div class="panel"><button data-action="backup">匯出 JSON</button>
+      <button data-action="import">匯入備份</button><input type="file" id="import" accept=".json,application/json" hidden></div></details><button data-action="publish">發布到公開書架</button>
       <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button></div>
   </div>
-  <p class="notice" role="status">${escape(message)}</p>
+  <p class="notice" role="status">${escape(message || '草稿儲存在目前的瀏覽器。')}</p>
   <div class="studio">
-    <aside class="panel side">
+    <aside class="panel side" aria-label="作品與章節導覽">
       <div class="row space"><strong>我的作品</strong><button data-action="add-book">新增作品</button></div>
-      ${studioBooks.map(item=>`<button class="book-choice ${item.id===bookId?'selected':''}" data-book="${item.id}"><strong>${escape(item.title || '未命名作品')}</strong><br><span class="muted">${escape(item.genre || '未分類')} · ${item.chapters.length} 章</span></button>`).join('')}
+      ${studioBooks.map(item=>`<button class="book-choice ${item.id===bookId?'selected':''}" data-book="${item.id}" aria-pressed="${item.id===bookId}"><strong>${escape(item.title || '未命名作品')}</strong><br><span class="muted">${escape(item.genre || '未分類')} · ${item.chapters.length} 章</span></button>`).join('')}
       ${book ? `<div class="chapter"><div class="row space"><strong>章節目錄</strong><button data-action="add-chapter">新增章節</button></div>
-      <ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}">${index+1}. ${escape(item.title || '未命名章節')}</button></li>`).join('')}</ul>
+      <label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名"></label><p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}">${index+1}. ${escape(item.title || '未命名章節')}</button></li>`).join('')}</ul>
       ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
     </aside>
     ${book ? `<section class="workspace">
@@ -60,16 +60,13 @@ function drawStudio() {
         <div><button data-action="delete-book">刪除作品</button></div></div>
       </details>
       ${chapter ? `<section class="panel form editor">
-        <div class="row space"><h2>章節編輯</h2><div class="row"><button data-action="preview-chapter">預覽章節</button></div></div>
+        <div class="row space"><h2>正文</h2><div class="row"><button data-action="focus" aria-pressed="${app.classList.contains('focused-writing')}">${app.classList.contains('focused-writing')?'結束專注':'專注寫作'}</button><button data-action="preview-chapter">預覽章節</button></div></div>
         <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
         <label>正文<textarea rows="16" maxlength="50000" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
         <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
       </section>` : '<section class="panel"><p>從左側選擇章節，或新增一章開始寫作。</p></section>'}
     </section>` : '<section class="panel">新增一部作品，開始編寫章節。</section>'}
   </div>
-  <section class="panel publish-bar row space"><div><h2>發布到公開書架</h2><p class="muted">在同一處選擇公開章節並確認發布。</p></div>
-    <button class="primary" data-action="publish">發布到公開書架</button></section>
-  <p class="muted">草稿儲存在目前的瀏覽器。換裝置或清除瀏覽資料前，請先匯出備份。</p>
   <dialog id="studio-dialog"><form method="dialog"><button aria-label="關閉視窗">關閉</button></form><div id="dialog-content"></div></dialog>`;
 }
 const countText = body => Array.from(body.replace(/\s/g,'')).length.toLocaleString('zh-TW');
@@ -110,6 +107,13 @@ function publicCatalog(books) {
   }));
 }
 app.addEventListener('input',event=>{
+  if (event.target.id==='chapter-filter') {
+    const query=event.target.value.trim().toLocaleLowerCase();
+    const rows=[...app.querySelectorAll('.side .list li')];
+    rows.forEach(row=>{row.hidden=!row.textContent.toLocaleLowerCase().includes(query);});
+    app.querySelector('#chapter-search-empty').hidden=!query||rows.some(row=>!row.hidden);
+    return;
+  }
   const field = event.target;
   const record = field.dataset.field ? currentBook() : field.dataset.chapterField ? currentChapter() : null;
   const key = field.dataset.field || field.dataset.chapterField;
@@ -138,6 +142,16 @@ app.addEventListener('click',async event=>{
   if (button.dataset.chapter) {chapterId=button.dataset.chapter; drawStudio(); return;}
   const book = currentBook();
   const chapter = currentChapter();
+  if (action === 'import') {
+    app.querySelector('#import').click();
+    return;
+  }
+  if (action === 'focus') {
+    const focused=app.classList.toggle('focused-writing');
+    button.textContent=focused?'結束專注':'專注寫作';
+    button.setAttribute('aria-pressed',String(focused));
+    return;
+  }
   if (action === 'theme') {
     document.body.dataset.mode = document.body.dataset.mode === 'night' ? 'day' : 'night';
     localStorage.setItem('novel-mode',document.body.dataset.mode);
