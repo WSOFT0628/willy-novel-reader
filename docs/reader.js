@@ -58,7 +58,7 @@ function drawReader(view,id,key) {
   const chapter = book.chapters[index];
   if (!embeddedPreview) localStorage.setItem('willy-last-chapter:'+book.id,chapter.id);
   app.innerHTML = '<article class="reader chapter-reader"><div class="row space reader-tools"><a class="context-link" href="'+toc+'">'+escape(book.title)+' · 目錄</a><details class="reader-settings"><summary class="button">閱讀設定</summary><div class="row panel"><button data-action="smaller" aria-label="縮小字級">小字</button><button data-action="larger" aria-label="放大字級">大字</button><button data-action="reader-mode">'+(readingMode==='page'?'連續捲動':'左右翻頁')+'</button><button data-action="theme">切換日夜模式</button></div></details></div><h1>'+
-    escape(chapter.title)+'</h1><div class="row space reading-control"><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
+    escape(chapter.title)+'</h1><div class="row space reading-control" hidden><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
     (index>0 ? chapterLink(book.chapters[index-1],'上一章') : '')+'<a class="button" href="'+toc+'">目錄</a>'+
     (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章'):'')+'</nav></article>';
   const prose = app.querySelector('.prose');
@@ -94,13 +94,14 @@ function updateProgress() {
     output.textContent=page+' / '+total+' 頁';
     app.querySelector('[data-action="page-back"]').disabled=page===1;
     app.querySelector('[data-action="page-next"]').disabled=page===total;
-  } else output.textContent=Math.round(value*100)+'%';
+  } else output.textContent='';
   if (!embeddedPreview) localStorage.setItem(reading.key,String(value));
 }
 function applyReadingMode(progress) {
   const {prose}=reading;
   const paged=readingMode==='page';
   prose.classList.toggle('reading-pages',paged);
+  app.querySelector('.reading-control').hidden=!paged;
   app.querySelectorAll('[data-action^="page-"]').forEach(button=>{button.hidden=!paged;});
   const {limit,top}=metrics();
   if (paged) {
