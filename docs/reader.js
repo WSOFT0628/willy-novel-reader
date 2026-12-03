@@ -60,6 +60,7 @@ function setupDirectory(book,toc) {
   });
   paint();
 }
+const themes={day:'淡雅白',parchment:'羊皮卷',green:'護眼綠',blue:'煙雨青',pink:'櫻花粉',night:'夜間'};
 function drawReader(view,id,key) {
   document.body.classList.toggle('chapter-view',Boolean(key));
   if (!view) {
@@ -89,8 +90,23 @@ function drawReader(view,id,key) {
   const chapter = book.chapters[index];
   const jumpOptions=book.chapters.map(item=>'<option value="'+item.id+'"'+(item===chapter?' selected':'')+'>'+escape(item.title)+'</option>').join('');
   if (!embeddedPreview) localStorage.setItem('willy-last-chapter:'+book.id,chapter.id);
-  app.innerHTML = '<article class="reader chapter-reader"><div class="row space reader-tools"><a class="context-link" href="'+toc+'">'+escape(book.title)+' · 目錄</a><details class="reader-settings"><summary class="button">閱讀設定</summary><div class="row panel"><button data-action="smaller" aria-label="縮小字級">小字</button><button data-action="larger" aria-label="放大字級">大字</button><button data-action="reader-mode">'+(readingMode==='page'?'連續捲動':'左右翻頁')+'</button><button data-action="theme">切換日夜模式</button></div></details></div><h1>'+
-    escape(chapter.title)+'</h1><label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label><progress id="chapter-meter" max="1" value="0" aria-label="本章閱讀進度"></progress><div class="row space reading-control" hidden><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
+  document.body.dataset.readerTheme=Object.hasOwn(themes,localStorage.getItem('willy-reader-theme')) ?
+    localStorage.getItem('willy-reader-theme') : (document.body.dataset.mode==='night'?'night':'day');
+  const themeOptions=Object.entries(themes).map(([id,label])=>'<button type="button" data-theme-choice="'+id+'" aria-pressed="'+(document.body.dataset.readerTheme===id)+'">'+label+'</button>').join('');
+  app.innerHTML = '<article class="reader chapter-reader"><div class="reader-tools">'+
+    '<nav aria-label="閱讀快捷操作">'+
+    (index>0 ? chapterLink(book.chapters[index-1],'上一章','previous') : '<button disabled>上一章</button>')+
+    '<a class="button" href="'+toc+'/contents">目錄</a>'+
+    (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章','next') : '<button disabled>下一章</button>')+
+    '<button data-action="settings" aria-haspopup="dialog">閱讀設定</button></nav>'+
+    '<progress id="chapter-meter" max="1" value="0" aria-label="本章閱讀進度"></progress></div>'+
+    '<h1>'+escape(chapter.title)+'</h1><label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label>'+
+    '<dialog class="reader-dialog" aria-labelledby="reader-settings-title"><form method="dialog"><h2 id="reader-settings-title">閱讀設定</h2><button>關閉</button></form>'+
+    '<fieldset><legend>主題</legend><div class="theme-choices">'+themeOptions+'</div></fieldset>'+
+    '<label class="type-size" for="reader-font">字級 <output id="reader-font-value">'+fontSize+' px</output></label>'+
+    '<input id="reader-font" type="range" min="16" max="30" step="1" value="'+fontSize+'">'+
+    '<button data-action="reader-mode">閱讀方式：'+(readingMode==='page'?'左右翻頁':'連續捲動')+'</button></dialog>'+
+    '<div class="row space reading-control" hidden><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
     (index>0 ? chapterLink(book.chapters[index-1],'上一章','previous') : '')+'<a class="button" data-place="directory" href="'+toc+'">目錄</a>'+
     (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章','next'):'')+'</nav></article>';
   app.querySelector('#chapter-jump').addEventListener('change',event=>{location.hash=toc+'/'+event.target.value;});
@@ -165,30 +181,35 @@ window.addEventListener('keydown',event=>{
   event.preventDefault();
   turnPage(event.key==='ArrowLeft'?-1:1);
 });
+app.addEventListener('input',event=>{
+  if (!reading || event.target.id!=='reader-font') return;
+  const progress=currentProgress();
+  fontSize=Number(event.target.value);
+  if (!embeddedPreview) localStorage.setItem('novel-font',fontSize);
+  app.querySelector('#reader-font-value').textContent=fontSize+' px';
+  reading.prose.style.setProperty('--reading-size',fontSize+'px');
+  applyReadingMode(progress);
+});
 app.addEventListener('click',event=>{
-  const action = event.target.closest('button')?.dataset.action;
-  if (action === 'reader-mode' && reading) {
+  const button=event.target.closest('button');
+  if (!reading || !button) return;
+  const {action,themeChoice}=button.dataset;
+  if (action==='settings') app.querySelector('.reader-dialog').showModal();
+  if (Object.hasOwn(themes,themeChoice)) {
+    document.body.dataset.readerTheme=themeChoice;
+    if (!embeddedPreview) localStorage.setItem('willy-reader-theme',themeChoice);
+    app.querySelectorAll('[data-theme-choice]').forEach(choice=>{
+      choice.setAttribute('aria-pressed',String(choice===button));
+    });
+  }
+  if (action==='reader-mode') {
     const progress=currentProgress();
     readingMode=readingMode==='page'?'scroll':'page';
     if (!embeddedPreview) localStorage.setItem('willy-reader-mode',readingMode);
-    event.target.closest('button').textContent=readingMode==='page'?'連續捲動':'左右翻頁';
+    button.textContent='閱讀方式：'+(readingMode==='page'?'左右翻頁':'連續捲動');
     applyReadingMode(progress);
-    return;
   }
   if (action==='page-back' || action==='page-next') turnPage(action==='page-back'?-1:1);
-  if (action === 'theme') {
-    document.body.dataset.mode = document.body.dataset.mode === 'night' ? 'day' : 'night';
-    localStorage.setItem('novel-mode',document.body.dataset.mode); return;
-  }
-  if (action === 'smaller' || action === 'larger') {
-    const progress=reading ? currentProgress() : 0;
-    fontSize = Math.max(16,Math.min(30,fontSize+(action==='larger'?2:-2)));
-    localStorage.setItem('novel-font',fontSize);
-    document.querySelector('.prose').style.setProperty('--reading-size',fontSize+'px');
-    if (reading) applyReadingMode(progress);
-    return;
-  }
-
 });
 async function start() {
   try {
