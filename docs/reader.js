@@ -99,8 +99,9 @@ function drawReader(view,id,key) {
     '<a class="button" href="'+toc+'/contents">目錄</a>'+
     (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章','next') : '<button disabled>下一章</button>')+
     '<button data-action="settings" aria-haspopup="dialog">閱讀設定</button></nav>'+
+    '<label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label>'+
     '<progress id="chapter-meter" max="1" value="0" aria-label="本章閱讀進度"></progress></div>'+
-    '<h1>'+escape(chapter.title)+'</h1><label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label>'+
+    '<h1>'+escape(chapter.title)+'</h1>'+
     '<dialog class="reader-dialog" aria-labelledby="reader-settings-title"><form method="dialog"><h2 id="reader-settings-title">閱讀設定</h2><button>關閉</button></form>'+
     '<fieldset><legend>主題</legend><div class="theme-choices">'+themeOptions+'</div></fieldset>'+
     '<label class="type-size" for="reader-font">字級 <output id="reader-font-value">'+fontSize+' px</output></label>'+
