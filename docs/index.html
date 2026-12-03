@@ -91,7 +91,14 @@ body.chapter-view[data-reader-theme=night]{color-scheme:dark;--paper:#191b20;--c
 
 .reader-tools .jump-label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;margin-top:.35rem;font-size:.875rem}
 .reader-tools .jump-label select{width:100%;font-size:.875rem;padding:.35rem .5rem}
+
+.reader-toolbar-row{display:flex;align-items:center;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap}
+.reader-work-link{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--accent);font-weight:700;text-underline-offset:.2em}
+.reader-toolbar-row nav{flex:1 0 auto;max-width:22rem}
+.work-count,.chapter-size{margin:.35rem 0;color:var(--muted);font-size:.875rem}
+#chapter-list a{align-items:flex-start}.chapter-meta{white-space:nowrap;margin-left:auto}
+@media(max-width:520px){.reader-toolbar-row nav{width:100%;max-width:none}.reader-work-link{font-size:.9rem}}
 </style></head>
 <body><header><div class="bar"><a class="brand" href="#/">Willy 小說書房</a><nav aria-label="網站導覽"><a href="#/">作品書架</a></nav></div></header>
 <main id="app" aria-busy="true">載入書房中…</main><footer>Willy 小說書房</footer>
-<script src="./reader.js?v=20261204-toolbar-jump" defer></script></body></html>
+<script src="./reader.js?v=20261204-work-metadata" defer></script></body></html>
