@@ -35,6 +35,16 @@ function status(text) {
 function changed() { dirty = true; status('有尚未儲存的修改。'); queueCloudSave(); }
 window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault();});
 let mobileChaptersOpen = false;
+function sortChaptersByNumber(chapters) {
+  const numbered = chapters.flatMap((chapter,index)=>{
+    const match = chapter.title.normalize('NFKC').match(/^\s*第\s*(\d+)\s*章/);
+    return match ? [{chapter,index,number:Number(match[1])}] : [];
+  });
+  const ordered = [...numbered].sort((a,b)=>a.number-b.number || a.index-b.index);
+  const result = [...chapters];
+  numbered.forEach(({index},position)=>{result[index]=ordered[position].chapter;});
+  return result;
+}
 function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
   const pageTop = window.scrollY;
   const previousList = app.querySelector('.side-list');
@@ -64,7 +74,7 @@ function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
       <div class="side-actions">
         <label class="studio-book-select">目前作品<select id="studio-book">${studioBooks.length?studioBooks.map(item=>`<option value="${item.id}" ${item.id===bookId?'selected':''}>${escape(item.title || '未命名作品')}</option>`).join(''):'<option value="">尚無作品</option>'}</select></label>
         <div class="row"><button data-action="add-book">新增作品</button>${book?'<button class="primary" data-action="add-chapter">新增章節</button>':''}</div>
-        ${book?`<label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名" value="${escape(filter)}"></label><div class="side-label">章節目錄 · ${book.chapters.length} 章</div>`:''}
+        ${book?`<label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名" value="${escape(filter)}"></label><div class="side-label row space"><span>章節目錄 · ${book.chapters.length} 章</span><button data-action="sort-chapters">依章號排序</button></div>`:''}
       </div>
       <div class="side-list">
       ${book ? `<p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ul class="list">${book.chapters.map(item=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}"><span>${escape(item.title || '未命名章節')}</span><small class="chapter-state">${book.live && item.live?'已選上架':'草稿'}</small></button></li>`).join('')}</ul>
@@ -364,6 +374,19 @@ app.addEventListener('click',async event=>{
   if (button.dataset.chapter) {chapterId=button.dataset.chapter; if (matchMedia('(max-width:720px)').matches) mobileChaptersOpen=false; drawStudio(); return;}
   const book = currentBook();
   const chapter = currentChapter();
+  if (action === 'sort-chapters' && book) {
+    const ordered = sortChaptersByNumber(book.chapters);
+    if (ordered.every((item,index)=>item===book.chapters[index])) {
+      status('章節已依章號排列。');
+      return;
+    }
+    book.chapters=ordered;
+    changed();
+    status('已依章號排序。未編號章節保留原位。');
+    drawStudio();
+    app.querySelector('[data-action="sort-chapters"]')?.focus({preventScroll:true});
+    return;
+  }
   if (action === 'pick-cover' && book) { app.querySelector('#cover-upload').click(); return; }
   if (action === 'clear-cover' && book) { delete book.coverImage; changed(); drawStudio(); return; }
   if (action === 'import') {
