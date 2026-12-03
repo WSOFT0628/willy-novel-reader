@@ -38,7 +38,20 @@ body[data-mode=night] .primary{color:#172332}
 .chapter-reader nav .button:first-child:not(:last-child){justify-self:stretch}
 .chapter-reader nav .button[data-place="previous"]{grid-column:1}.chapter-reader nav .button[data-place="directory"]{grid-column:2}.chapter-reader nav .button[data-place="next"]{grid-column:3}
 @media(max-width:520px){.chapter-view main{padding:.6rem}.chapter-reader{border-radius:.6rem}.chapter-reader nav .button{padding:.5rem .25rem}.shelf-feature .shelf-actions{flex-wrap:wrap}.reader-tools{column-gap:.5rem}.reader-tools .context-link{flex:1 1 9rem}}
+
+body:not(.chapter-view) main{max-width:1000px;padding-block:clamp(.8rem,2vw,1.5rem)}
+body:not(.chapter-view) .bar{max-width:1000px;min-height:3.4rem;padding-block:.55rem}
+.shelf-heading{margin-bottom:.85rem;padding-bottom:.55rem}.shelf-heading h1{font-size:clamp(1.55rem,3vw,2.15rem)}
+.shelf-work.shelf-feature{grid-template-columns:clamp(90px,14vw,132px) minmax(0,1fr);gap:clamp(.8rem,2.4vw,1.5rem);padding:clamp(.85rem,2.25vw,1.4rem)}
+.shelf-feature h2{font-size:clamp(1.55rem,3vw,2.35rem);margin:.2rem 0 .4rem}
+.shelf-summary{margin:.45rem 0 .6rem;-webkit-line-clamp:2}
+.shelf-actions{margin-top:.6rem}.shelf-actions .button{padding:.4rem .65rem;font-size:.9rem}
+.latest-link{margin:.65rem 0 0;font-size:.9rem}.latest-link span{margin-right:.3rem}.latest-link a{text-underline-offset:.2em}
+.shelf-feature .latest-link span{color:#e3e6ed}
+.work-intro{grid-template-columns:clamp(78px,13vw,114px) minmax(0,1fr);padding:clamp(.8rem,2vw,1.2rem);margin-bottom:1rem}
+.work-intro h1{font-size:clamp(1.5rem,3vw,2.2rem)}.directory{margin-top:1rem}
+@media(max-width:520px){.shelf-work.shelf-feature{grid-template-columns:72px minmax(0,1fr);align-items:start}.shelf-feature .genre-tags{gap:.2rem}.shelf-feature .genre-tags li{font-size:.8rem;padding:.05rem .35rem}}
 </style></head>
 <body><header><div class="bar"><a class="brand" href="#/">Willy 小說書房</a><nav aria-label="網站導覽"><a href="#/">作品書架</a></nav></div></header>
 <main id="app" aria-busy="true">載入書房中…</main><footer>Willy 小說書房</footer>
-<script src="./reader.js?v=20261203-reader-refresh" defer></script></body></html>
+<script src="./reader.js?v=20261203-compact-shelf" defer></script></body></html>
