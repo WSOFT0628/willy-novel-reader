@@ -33,12 +33,40 @@ function resumeChapter(book) {
   const last=localStorage.getItem('willy-last-chapter:'+book.id);
   return book.chapters.find(chapter=>chapter.id===last) || null;
 }
+function recentMarkup() {
+  const entries = readerBooks.flatMap(book => book.chapters.slice(-2).reverse().map(chapter => ({book,chapter})));
+  if (!entries.length) return '';
+  return '<section class="recent"><h2>各作品最新章節</h2><ul class="list">'+entries.slice(0,8).map(({book,chapter})=>
+    '<li><a href="#/book/'+book.id+'/'+chapter.id+'"><span>'+escape(chapter.title)+'</span><small>'+escape(book.title)+'</small></a></li>').join('')+'</ul></section>';
+}
+function setupDirectory(book,toc) {
+  const search=app.querySelector('#chapter-search');
+  const order=app.querySelector('#chapter-order');
+  const list=app.querySelector('#chapter-list');
+  let reverse=false;
+  const paint=()=>{
+    const query=search.value.trim().toLocaleLowerCase();
+    const chapters=book.chapters.filter(chapter=>chapter.title.toLocaleLowerCase().includes(query));
+    if (reverse) chapters.reverse();
+    const last=resumeChapter(book);
+    list.innerHTML=chapters.map(chapter=>'<li><a href="'+toc+'/'+chapter.id+'"><span>'+escape(chapter.title)+'</span>'+
+      (chapter===last?'<small>上次閱讀</small>':'')+'</a></li>').join('');
+    app.querySelector('#chapter-empty').hidden=Boolean(chapters.length);
+  };
+  search.addEventListener('input',paint);
+  order.addEventListener('click',()=>{
+    reverse=!reverse;
+    order.textContent=reverse?'由新到舊':'由舊到新';
+    paint();
+  });
+  paint();
+}
 function drawReader(view,id,key) {
   document.body.classList.toggle('chapter-view',Boolean(key));
   if (!view) {
     app.innerHTML = '<section class="shelf-heading"><h1>作品書架</h1></section>'+
       (readerBooks.length ? '<section class="shelf-list">'+readerBooks.map((book,index)=>shelfCard(book,index===0)).join('')+'</section>' :
-        '<p class="panel muted">作品上架後會出現在這裡。</p>');
+        '<p class="panel muted">作品上架後會出現在這裡。</p>')+recentMarkup();
     return;
   }
   const book = readerBooks.find(item => item.id === id);
@@ -47,20 +75,26 @@ function drawReader(view,id,key) {
     app.innerHTML = '<p class="panel">找不到這部作品或章節。 <a href="#/">回作品書架</a></p>'; return;
   }
   const toc = '#/book/'+book.id;
-  const chapterLink = (item,label) => '<a class="button" href="'+toc+'/'+item.id+'">'+label+'</a>';
+  const chapterLink = (item,label,place) => '<a class="button" data-place="'+place+'" href="'+toc+'/'+item.id+'">'+label+'</a>';
   if (!key) {
     const last=resumeChapter(book);
     const entry=last||book.chapters[0];
     const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
-    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p><p class="work-summary">'+escape(book.summary)+'</p>'+readLink+'</div></div><h2>章節目錄</h2>'+
-      (book.chapters.length ? '<ol class="list">'+book.chapters.map(item=>'<li><a href="'+toc+'/'+item.id+'">'+escape(item.title)+'</a></li>').join('')+'</ol>' : '<p class="muted">目前尚無公開章節。</p>')+'</article>'; return;
+    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p>'+readLink+'</div></div>'+
+      '<section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section>'+
+      '<section class="directory"><h2>章節目錄</h2>'+
+      (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section></article>';
+    if (book.chapters.length) setupDirectory(book,toc);
+    return;
   }
   const chapter = book.chapters[index];
+  const jumpOptions=book.chapters.map(item=>'<option value="'+item.id+'"'+(item===chapter?' selected':'')+'>'+escape(item.title)+'</option>').join('');
   if (!embeddedPreview) localStorage.setItem('willy-last-chapter:'+book.id,chapter.id);
   app.innerHTML = '<article class="reader chapter-reader"><div class="row space reader-tools"><a class="context-link" href="'+toc+'">'+escape(book.title)+' · 目錄</a><details class="reader-settings"><summary class="button">閱讀設定</summary><div class="row panel"><button data-action="smaller" aria-label="縮小字級">小字</button><button data-action="larger" aria-label="放大字級">大字</button><button data-action="reader-mode">'+(readingMode==='page'?'連續捲動':'左右翻頁')+'</button><button data-action="theme">切換日夜模式</button></div></details></div><h1>'+
-    escape(chapter.title)+'</h1><div class="row space reading-control" hidden><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
-    (index>0 ? chapterLink(book.chapters[index-1],'上一章') : '')+'<a class="button" href="'+toc+'">目錄</a>'+
-    (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章'):'')+'</nav></article>';
+    escape(chapter.title)+'</h1><label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label><progress id="chapter-meter" max="1" value="0" aria-label="本章閱讀進度"></progress><div class="row space reading-control" hidden><button data-action="page-back" hidden>上一頁</button><output id="reading-progress" aria-label="閱讀進度"></output><button data-action="page-next" hidden>下一頁</button></div><div class="prose" tabindex="0" aria-label="章節正文" style="--reading-size:'+fontSize+'px">'+escape(chapter.body)+'</div><nav class="row space" aria-label="章節導覽">'+
+    (index>0 ? chapterLink(book.chapters[index-1],'上一章','previous') : '')+'<a class="button" data-place="directory" href="'+toc+'">目錄</a>'+
+    (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章','next'):'')+'</nav></article>';
+  app.querySelector('#chapter-jump').addEventListener('change',event=>{location.hash=toc+'/'+event.target.value;});
   const prose = app.querySelector('.prose');
   reading = {prose, key:'willy-progress:'+id+':'+key};
   prose.addEventListener('scroll',updateProgress,{passive:true});
@@ -87,6 +121,7 @@ function updateProgress() {
   const value=currentProgress();
   const {prose}=reading;
   const output=app.querySelector('#reading-progress');
+  app.querySelector('#chapter-meter').value=value;
   if (readingMode==='page') {
     const step=prose.clientWidth;
     const total=Math.max(1,Math.ceil((prose.scrollWidth-2)/step));
@@ -125,6 +160,7 @@ window.addEventListener('scroll',()=>{
 window.addEventListener('resize',updateProgress);
 window.addEventListener('keydown',event=>{
   if (!reading || readingMode!=='page' || !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input,select,textarea,button,summary,[contenteditable]')) return;
   event.preventDefault();
   turnPage(event.key==='ArrowLeft'?-1:1);
 });
@@ -178,8 +214,8 @@ function showBooks(books) {
     }
   render();
   app.removeAttribute('aria-busy');
-  window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render();});
 }
+window.addEventListener('hashchange',()=>{window.scrollTo(0,0);render();});
 
 const embeddedPreview = window.parent !== window && new URLSearchParams(location.search).get('preview') === 'studio';
 if (embeddedPreview) {
