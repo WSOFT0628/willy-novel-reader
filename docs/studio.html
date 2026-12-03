@@ -55,8 +55,30 @@ body.studio-page main{padding-top:clamp(.75rem,1.7vw,1.8rem)}
 .studio-page .editor textarea{max-width:100%;font-size:1.0625rem}
 .preview-label{margin-right:auto;align-self:center}
 @media(max-width:720px){.studio-page .studio .side{max-height:46dvh}.studio-page .studio .work-cover{align-items:center}.reading-preview form{flex-wrap:wrap}.preview-label{font-size:.875rem}}
+
+.studio-page .studio-head{background:var(--paper);gap:.65rem 1rem;align-items:flex-start;padding-block:.65rem}
+.studio-heading{flex:1 1 14rem;min-width:0}.studio-heading #active-draft{overflow-wrap:anywhere}
+.studio-heading .notice{min-height:0;color:var(--accent);font-size:.9rem;margin-top:.25rem}
+.studio-page .studio{margin-top:1rem}
+.studio-page .studio .side{top:8.5rem;max-height:calc(100dvh - 9.5rem)}
+.studio-book-select{display:grid;gap:.3rem;font-weight:650}
+.studio-book-select select{min-width:0;width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:.45rem;padding:.49rem}
+.side-actions .chapter-filter,.side-actions .side-label{margin:0}
+.side-list .list button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.2rem .5rem;align-items:center}
+.chapter-state{color:var(--muted);font-size:.8rem;white-space:nowrap}
+.studio-page .workspace .work-cover{min-height:70px}
+.studio-page .editor{min-width:0}.studio-page .editor label{min-width:0}
+.studio-page .editor textarea{width:100%;line-height:1.85}
+.mobile-chapters{display:none}
+@media(max-width:720px){
+  .mobile-chapters{display:inline-block}
+  .studio-page .studio .side:not(.mobile-open){display:none}
+  .studio-page .studio .side.mobile-open{max-height:58dvh}
+  .studio-page .studio-actions{justify-content:flex-start}
+  .studio-page #app.focused-writing .mobile-chapters{display:none}
+}
 </style></head>
-<body class="studio-page"><header><div class="bar"><a class="brand" href="./studio.html">Willy 小說書房</a><nav aria-label="網站導覽"><button type="button" id="copy-shelf">複製公開書架連結</button><span id="copy-shelf-status" role="status" class="visually-hidden"></span><a href="./studio.html" aria-current="page">作者工作台</a></nav></div></header>
+<body class="studio-page"><header><div class="bar"><a class="brand" href="./studio.html">Willy 小說書房</a><nav aria-label="網站導覽"><a href="./studio.html" aria-current="page">作者工作台</a></nav></div></header>
 <main id="app" aria-busy="true">載入書房中…</main><footer>Willy 小說書房</footer>
 <script src="./cloud-config.js" defer></script>
-<script src="./studio.js?v=20261204-large-release" defer></script></body></html>
+<script src="./studio.js?v=20261204-studio-workspace" defer></script></body></html>
