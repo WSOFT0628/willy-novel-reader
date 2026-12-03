@@ -11,15 +11,20 @@ function coverMarkup(book) {
 function shelfCard(book, featured) {
   const href='#/book/'+book.id;
   const last=resumeChapter(book);
-  const start=last||book.chapters[0];
+  const first=book.chapters[0];
+  const newest=book.chapters.at(-1);
   const tags=book.genre.split(/[、，,／/]+/).filter(Boolean).slice(0,4);
   const excerpt=Array.from(book.summary.trim()).slice(0,160).join('');
   return '<article class="shelf-work'+(featured?' shelf-feature':'')+'"><a class="work-art" href="'+href+'" aria-label="'+escape(book.title)+'">'+coverMarkup(book)+'</a>'+
-    '<div class="shelf-copy"><p class="book-meta">'+book.chapters.length+' 章</p><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
+    '<div class="shelf-copy"><p class="book-meta">已公開 '+book.chapters.length+' 章</p><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
     (tags.length?'<ul class="genre-tags" aria-label="作品類型">'+tags.map(tag=>'<li>'+escape(tag.trim())+'</li>').join('')+'</ul>':'')+
     (excerpt?'<p class="shelf-summary">'+escape(excerpt)+'</p>':'')+'<div class="row shelf-actions">'+
-    (start?'<a class="button primary" href="'+href+'/'+start.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'')+
-    '<a class="button" href="'+href+'">作品詳情</a></div></div></article>';
+    '<a class="button primary" href="'+href+'">完整目錄（'+book.chapters.length+' 章）</a>'+
+    (first?'<a class="button" href="'+href+'/'+first.id+'">從第一章開始</a>':'')+
+    (last && last!==first?'<a class="button" href="'+href+'/'+last.id+'">繼續閱讀</a>':'')+
+    '</div>'+
+    (newest?'<p class="latest-link"><span>最新一章</span> <a href="'+href+'/'+newest.id+'">'+escape(newest.title)+'</a></p>':'')+
+    '</div></article>';
 }
 
 let reading = null;
@@ -32,12 +37,6 @@ function resumeChapter(book) {
   if (embeddedPreview) return null;
   const last=localStorage.getItem('willy-last-chapter:'+book.id);
   return book.chapters.find(chapter=>chapter.id===last) || null;
-}
-function recentMarkup() {
-  const entries = readerBooks.flatMap(book => book.chapters.slice(-2).reverse().map(chapter => ({book,chapter})));
-  if (!entries.length) return '';
-  return '<section class="recent"><h2>各作品最新章節</h2><ul class="list">'+entries.slice(0,8).map(({book,chapter})=>
-    '<li><a href="#/book/'+book.id+'/'+chapter.id+'"><span>'+escape(chapter.title)+'</span><small>'+escape(book.title)+'</small></a></li>').join('')+'</ul></section>';
 }
 function setupDirectory(book,toc) {
   const search=app.querySelector('#chapter-search');
@@ -66,7 +65,7 @@ function drawReader(view,id,key) {
   if (!view) {
     app.innerHTML = '<section class="shelf-heading"><h1>作品書架</h1></section>'+
       (readerBooks.length ? '<section class="shelf-list">'+readerBooks.map((book,index)=>shelfCard(book,index===0)).join('')+'</section>' :
-        '<p class="panel muted">作品上架後會出現在這裡。</p>')+recentMarkup();
+        '<p class="panel muted">作品上架後會出現在這裡。</p>');
     return;
   }
   const book = readerBooks.find(item => item.id === id);
@@ -81,9 +80,8 @@ function drawReader(view,id,key) {
     const entry=last||book.chapters[0];
     const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
     app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p>'+readLink+'</div></div>'+
-      '<section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section>'+
-      '<section class="directory"><h2>章節目錄</h2>'+
-      (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section></article>';
+      '<section class="directory"><h2>完整章節目錄（'+book.chapters.length+' 章）</h2>'+
+      (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section><section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section></article>';
     if (book.chapters.length) setupDirectory(book,toc);
     return;
   }
