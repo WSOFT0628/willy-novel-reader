@@ -28,6 +28,12 @@ body.studio-page main{padding-top:clamp(.75rem,1.7vw,1.8rem)}
   .studio-page .cover-editor{grid-column:3;grid-row:1/3;align-self:stretch}
 }
 .studio-page #app.focused-writing .studio{display:block}
+.studio-page #app.focused-writing .workspace{display:block;width:100%;min-width:0}
+.studio-page #app.focused-writing .editor{width:100%;max-width:72rem;min-width:0;margin-inline:auto;padding:clamp(.85rem,2.5vw,2rem)}
+.studio-page #app.focused-writing .editor textarea{width:100%;min-height:68dvh;height:72dvh;line-height:1.9}
+@media(max-width:720px){
+  .studio-page #app.focused-writing .editor textarea{min-height:56dvh;height:64dvh;padding:.7rem}
+}
 </style><style>
 .studio-page{--paper:#f5f2ec;--ink:#242a31;--muted:#56616c;--line:#d9d5ce;--accent:#374e69;--card:#fffdf8}
 .studio-page[data-mode=night]{--paper:#191b20;--ink:#e9e4db;--muted:#c2bdb4;--line:#414550;--accent:#bdd0e7;--card:#22262e}
