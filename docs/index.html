@@ -88,7 +88,10 @@ body.chapter-view[data-reader-theme=night]{color-scheme:dark;--paper:#191b20;--c
 .theme-choices button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
 #reader-font{width:100%;accent-color:var(--accent);margin:.4rem 0 1rem}
 @media(max-width:400px){.chapter-reader .reader-tools nav :is(button,.button){font-size:.84rem;padding-inline:.35rem}}
+
+.reader-tools .jump-label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.5rem;margin-top:.35rem;font-size:.875rem}
+.reader-tools .jump-label select{width:100%;font-size:.875rem;padding:.35rem .5rem}
 </style></head>
 <body><header><div class="bar"><a class="brand" href="#/">Willy 小說書房</a><nav aria-label="網站導覽"><a href="#/">作品書架</a></nav></div></header>
 <main id="app" aria-busy="true">載入書房中…</main><footer>Willy 小說書房</footer>
-<script src="./reader.js?v=20261204-reader-toolbar" defer></script></body></html>
+<script src="./reader.js?v=20261204-toolbar-jump" defer></script></body></html>
