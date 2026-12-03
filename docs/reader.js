@@ -16,7 +16,7 @@ function shelfCard(book, featured) {
   const tags=book.genre.split(/[、，,／/]+/).filter(Boolean).slice(0,4);
   const excerpt=Array.from(book.summary.trim()).slice(0,160).join('');
   return '<article class="shelf-work'+(featured?' shelf-feature':'')+'"><a class="work-art" href="'+href+'" aria-label="'+escape(book.title)+'">'+coverMarkup(book)+'</a>'+
-    '<div class="shelf-copy"><p class="book-meta">已公開 '+book.chapters.length+' 章</p><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
+    '<div class="shelf-copy"><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
     (tags.length?'<ul class="genre-tags" aria-label="作品類型">'+tags.map(tag=>'<li>'+escape(tag.trim())+'</li>').join('')+'</ul>':'')+
     (excerpt?'<p class="shelf-summary">'+escape(excerpt)+'</p>':'')+'<div class="row shelf-actions">'+
     '<a class="button primary" href="'+href+'/contents">完整目錄（'+book.chapters.length+' 章）</a>'+
