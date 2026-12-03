@@ -19,7 +19,7 @@ function shelfCard(book, featured) {
     '<div class="shelf-copy"><p class="book-meta">已公開 '+book.chapters.length+' 章</p><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
     (tags.length?'<ul class="genre-tags" aria-label="作品類型">'+tags.map(tag=>'<li>'+escape(tag.trim())+'</li>').join('')+'</ul>':'')+
     (excerpt?'<p class="shelf-summary">'+escape(excerpt)+'</p>':'')+'<div class="row shelf-actions">'+
-    '<a class="button primary" href="'+href+'">完整目錄（'+book.chapters.length+' 章）</a>'+
+    '<a class="button primary" href="'+href+'/contents">完整目錄（'+book.chapters.length+' 章）</a>'+
     (first?'<a class="button" href="'+href+'/'+first.id+'">從第一章開始</a>':'')+
     (last && last!==first?'<a class="button" href="'+href+'/'+last.id+'">繼續閱讀</a>':'')+
     '</div>'+
@@ -80,8 +80,9 @@ function drawReader(view,id,key) {
     const entry=last||book.chapters[0];
     const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
     app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p>'+readLink+'</div></div>'+
-      '<section class="directory"><h2>完整章節目錄（'+book.chapters.length+' 章）</h2>'+
-      (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section><section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section></article>';
+      '<section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section>'+
+      '<section class="directory" id="chapter-directory"><h2>完整章節目錄（'+book.chapters.length+' 章）</h2>'+
+      (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section></article>';
     if (book.chapters.length) setupDirectory(book,toc);
     return;
   }
@@ -102,7 +103,9 @@ function drawReader(view,id,key) {
 function render() {
   reading = null;
   const [view,id,key] = location.hash.slice(1).split('/').filter(Boolean);
-  drawReader(view,id,key);
+  const directory = view === 'book' && key === 'contents' && !readerBooks.find(book=>book.id===id)?.chapters.some(chapter=>chapter.id===key);
+  drawReader(view,id,directory ? undefined : key);
+  if (directory) app.querySelector('#chapter-directory')?.scrollIntoView();
 }
 function metrics() {
   const {prose} = reading;
