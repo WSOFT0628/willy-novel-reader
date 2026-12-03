@@ -8,6 +8,9 @@ function coverMarkup(book) {
   const artwork=validCoverImage(book.coverImage)?'<img src="'+book.coverImage+'" alt="">':'<span>'+escape(book.title)+'</span>';
   return '<div class="portrait-cover" data-cover="'+book.cover+'">'+artwork+'</div>';
 }
+const formatCount = new Intl.NumberFormat('zh-TW');
+const countBody = chapter => Array.from((chapter.body || '').replace(/\s/g,'')).length;
+const totalWords = book => formatCount.format(book.chapters.reduce((total,chapter)=>total+countBody(chapter),0))+' 字';
 function shelfCard(book, featured) {
   const href='#/book/'+book.id;
   const last=resumeChapter(book);
@@ -16,7 +19,7 @@ function shelfCard(book, featured) {
   const tags=book.genre.split(/[、，,／/]+/).filter(Boolean).slice(0,4);
   const excerpt=Array.from(book.summary.trim()).slice(0,160).join('');
   return '<article class="shelf-work'+(featured?' shelf-feature':'')+'"><a class="work-art" href="'+href+'" aria-label="'+escape(book.title)+'">'+coverMarkup(book)+'</a>'+
-    '<div class="shelf-copy"><h2><a href="'+href+'">'+escape(book.title)+'</a></h2>'+
+    '<div class="shelf-copy"><h2><a href="'+href+'">'+escape(book.title)+'</a></h2><p class="book-meta">正文 '+totalWords(book)+'</p>'+
     (tags.length?'<ul class="genre-tags" aria-label="作品類型">'+tags.map(tag=>'<li>'+escape(tag.trim())+'</li>').join('')+'</ul>':'')+
     (excerpt?'<p class="shelf-summary">'+escape(excerpt)+'</p>':'')+'<div class="row shelf-actions">'+
     '<a class="button primary" href="'+href+'/contents">完整目錄（'+book.chapters.length+' 章）</a>'+
@@ -49,7 +52,7 @@ function setupDirectory(book,toc) {
     if (reverse) chapters.reverse();
     const last=resumeChapter(book);
     list.innerHTML=chapters.map(chapter=>'<li><a href="'+toc+'/'+chapter.id+'"><span>'+escape(chapter.title)+'</span>'+
-      (chapter===last?'<small>上次閱讀</small>':'')+'</a></li>').join('');
+      '<small class="chapter-meta">'+(chapter===last?'上次閱讀 · ':'')+formatCount.format(countBody(chapter))+' 字</small></a></li>').join('');
     app.querySelector('#chapter-empty').hidden=Boolean(chapters.length);
   };
   search.addEventListener('input',paint);
@@ -80,7 +83,7 @@ function drawReader(view,id,key) {
     const last=resumeChapter(book);
     const entry=last||book.chapters[0];
     const readLink=entry?'<a class="button primary" href="'+toc+'/'+entry.id+'">'+(last?'繼續閱讀':'開始閱讀')+'</a>':'';
-    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+' · '+book.chapters.length+' 章</p>'+readLink+'</div></div>'+
+    app.innerHTML = '<article class="reader work-detail"><a class="context-link" href="#/">作品書架</a><div class="work-intro">'+coverMarkup(book)+'<div class="work-intro-copy"><h1>'+escape(book.title)+'</h1><p class="muted">'+escape(book.genre)+'</p><p class="work-count">正文 '+totalWords(book)+'</p>'+readLink+'</div></div>'+
       '<section class="synopsis"><h2>作品簡介</h2><p class="work-summary">'+escape(book.summary)+'</p></section>'+
       '<section class="directory" id="chapter-directory"><h2>完整章節目錄（'+book.chapters.length+' 章）</h2>'+
       (book.chapters.length ? '<div class="directory-tools"><input type="search" id="chapter-search" placeholder="搜尋章名" aria-label="搜尋章名"><button id="chapter-order" type="button">由舊到新</button></div><ol id="chapter-list" class="list"></ol><p id="chapter-empty" class="muted" hidden>找不到相符章節。</p>' : '<p class="muted">目前尚無公開章節。</p>')+'</section></article>';
@@ -94,14 +97,15 @@ function drawReader(view,id,key) {
     localStorage.getItem('willy-reader-theme') : (document.body.dataset.mode==='night'?'night':'day');
   const themeOptions=Object.entries(themes).map(([id,label])=>'<button type="button" data-theme-choice="'+id+'" aria-pressed="'+(document.body.dataset.readerTheme===id)+'">'+label+'</button>').join('');
   app.innerHTML = '<article class="reader chapter-reader"><div class="reader-tools">'+
+    '<div class="reader-toolbar-row"><a class="reader-work-link" href="'+toc+'" aria-label="返回《'+escape(book.title)+'》作品首頁">'+escape(book.title)+'</a>'+
     '<nav aria-label="閱讀快捷操作">'+
     (index>0 ? chapterLink(book.chapters[index-1],'上一章','previous') : '<button disabled>上一章</button>')+
     '<a class="button" href="'+toc+'/contents">目錄</a>'+
     (index+1<book.chapters.length ? chapterLink(book.chapters[index+1],'下一章','next') : '<button disabled>下一章</button>')+
-    '<button data-action="settings" aria-haspopup="dialog">閱讀設定</button></nav>'+
+    '<button data-action="settings" aria-haspopup="dialog">閱讀設定</button></nav></div>'+
     '<label class="jump-label">跳至章節 <select id="chapter-jump">'+jumpOptions+'</select></label>'+
     '<progress id="chapter-meter" max="1" value="0" aria-label="本章閱讀進度"></progress></div>'+
-    '<h1>'+escape(chapter.title)+'</h1>'+
+    '<h1>'+escape(chapter.title)+'</h1><p class="chapter-size">'+formatCount.format(countBody(chapter))+' 字</p>'+
     '<dialog class="reader-dialog" aria-labelledby="reader-settings-title"><form method="dialog"><h2 id="reader-settings-title">閱讀設定</h2><button>關閉</button></form>'+
     '<fieldset><legend>主題</legend><div class="theme-choices">'+themeOptions+'</div></fieldset>'+
     '<label class="type-size" for="reader-font">字級 <output id="reader-font-value">'+fontSize+' px</output></label>'+
