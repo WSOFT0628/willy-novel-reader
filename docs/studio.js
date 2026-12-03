@@ -140,7 +140,8 @@ function openReaderPreview(book, chapterKey) {
   },{once:true});
   dialog.showModal();
 }
-const githubCatalog = 'https://api.github.com/repos/WSOFT0628/willy-novel-reader/contents/docs/catalog.json';
+const githubRepository = 'https://api.github.com/repos/WSOFT0628/willy-novel-reader';
+const githubCatalog = githubRepository+'/contents/docs/catalog.json';
 
 function showReleaseConfirmation(catalog, chapters) {
   const content=document.querySelector('#dialog-content');
@@ -154,16 +155,26 @@ function showReleaseConfirmation(catalog, chapters) {
   content.querySelector('#github-release').addEventListener('submit',event=>submitRelease(event,catalog));
 }
 
-function decodeCatalog(file) {
-  if (file.encoding!=='base64' || !file.sha || typeof file.content!=='string') throw new Error('無法讀取目前的公開書架，請稍後再試。');
-  const bytes=Uint8Array.from(atob(file.content),character=>character.charCodeAt(0));
-  const catalog=JSON.parse(new TextDecoder().decode(bytes));
-  if (!Array.isArray(catalog)) throw new Error('目前的公開書架格式無法辨識。');
-  return catalog;
+async function readPublishedCatalog(headers) {
+  const metadata=await fetch(githubCatalog+'?ref=main',{
+    headers:{...headers,Accept:'application/vnd.github.object+json'},cache:'no-store',redirect:'error'
+  });
+  if (!metadata.ok) throw new Error(githubReleaseError(metadata.status));
+  const file=await metadata.json();
+  if (file.type!=='file' || !/^[a-f0-9]{40}$/.test(file.sha)) {
+    throw new Error('無法辨識目前的公開書架檔案。');
+  }
+  const raw=await fetch(githubRepository+'/git/blobs/'+file.sha,{
+    headers:{...headers,Accept:'application/vnd.github.raw+json'},redirect:'error'
+  });
+  if (!raw.ok) throw new Error(githubReleaseError(raw.status));
+  const published=await raw.json();
+  if (!Array.isArray(published)) throw new Error('目前的公開書架格式無法辨識。');
+  return {published,sha:file.sha};
 }
 function encodeCatalog(value) {
   const bytes=new TextEncoder().encode(JSON.stringify(value,null,2)+'\n');
-  if (bytes.length>1000000) throw new Error('公開書架超出目前支援的 1 MB 上限。');
+  if (bytes.length>100*1024*1024) throw new Error('公開書架檔案超過 GitHub 的單檔 100 MiB 上限，需要將正文拆檔。');
   let binary='';
   for (let offset=0;offset<bytes.length;offset+=8192) {
     binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
@@ -193,10 +204,7 @@ async function submitRelease(event, catalog) {
   result.textContent='正在核對 GitHub 上的公開書架…';
   try {
     const encoded=encodeCatalog(catalog);
-    const existing=await fetch(githubCatalog+'?ref=main',{headers,cache:'no-store',redirect:'error'});
-    if (!existing.ok) throw new Error(githubReleaseError(existing.status));
-    const file=await existing.json();
-    const published=decodeCatalog(file);
+    const {published,sha}=await readPublishedCatalog(headers);
     if (JSON.stringify(published)===JSON.stringify(catalog)) {
       showDeploymentStatus(result,catalog,'GitHub 已經是這個版本。');
       return;
@@ -210,7 +218,7 @@ async function submitRelease(event, catalog) {
     }
     result.textContent='正在提交公開書架…';
     const write=await fetch(githubCatalog,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},redirect:'error',
-      body:JSON.stringify({message:'Publish Willy novel bookshelf',branch:'main',sha:file.sha,content:encoded})});
+      body:JSON.stringify({message:'Publish Willy novel bookshelf',branch:'main',sha,content:encoded})});
     if (!write.ok) throw new Error(githubReleaseError(write.status));
     showDeploymentStatus(result,catalog,'已提交 GitHub。');
   } catch (error) {
