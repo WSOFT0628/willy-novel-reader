@@ -52,7 +52,7 @@ function setupDirectory(book,toc) {
     if (reverse) chapters.reverse();
     const last=resumeChapter(book);
     list.innerHTML=chapters.map(chapter=>'<li><a href="'+toc+'/'+chapter.id+'"><span>'+escape(chapter.title)+'</span>'+
-      '<small class="chapter-meta">'+(chapter===last?'上次閱讀 · ':'')+formatCount.format(countBody(chapter))+' 字</small></a></li>').join('');
+      (chapter===last?'<small class="chapter-meta">上次閱讀</small>':'')+'</a></li>').join('');
     app.querySelector('#chapter-empty').hidden=Boolean(chapters.length);
   };
   search.addEventListener('input',paint);
