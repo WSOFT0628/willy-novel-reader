@@ -34,7 +34,8 @@ function status(text) {
 }
 function changed() { dirty = true; status('有尚未儲存的修改。'); queueCloudSave(); }
 window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault();});
-function drawStudio({resetChapterFilter=false} = {}) {
+let mobileChaptersOpen = false;
+function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
   const pageTop = window.scrollY;
   const previousList = app.querySelector('.side-list');
   const sideTop = previousList?.scrollTop || 0;
@@ -42,29 +43,37 @@ function drawStudio({resetChapterFilter=false} = {}) {
   const active = document.activeElement;
   const focusKey = previousList?.contains(active) && active?.dataset.chapter;
   const focusAdd = active?.dataset.action === 'add-chapter';
+  const metaOpen = app.querySelector('.meta')?.open;
   const book = currentBook();
   const chapter = currentChapter();
   app.innerHTML = `<div class="studio-head">
-    <div><h1>作者工作台</h1><p>${studioBooks.length} 部作品 · ${studioBooks.reduce((n,item)=>n+item.chapters.length,0)} 章</p></div>
-    <div class="row studio-actions"><button data-action="cloud">雲端存稿</button><button data-action="theme">日夜模式</button><details class="tools-menu"><summary class="button">備份</summary><div class="panel"><button data-action="backup">匯出 JSON</button>
-      <button data-action="import">匯入備份</button><input type="file" id="import" accept=".json,application/json" hidden></div></details><button data-action="publish">發布到公開書架</button>
-      <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button></div>
+    <div class="studio-heading"><h1>作者工作臺</h1><p id="active-draft">${escape(book?.title || '作品管理')}${chapter?' ／ '+escape(chapter.title):''}</p>
+      <p class="notice" role="status">${escape(message || '草稿儲存在目前的瀏覽器。')}</p></div>
+    <div class="row studio-actions">
+      <button class="mobile-chapters" data-action="mobile-chapters" aria-controls="studio-sidebar" aria-expanded="${mobileChaptersOpen}">作品與章節</button>
+      ${chapter?'<button data-action="preview-chapter">預覽本章</button>':''}
+      <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button>
+      <button data-action="publish">發布</button>
+      <details class="tools-menu"><summary class="button">更多</summary><div class="panel">
+      <button data-action="cloud">雲端存稿</button><button data-action="theme">日夜模式</button><button data-action="copy-shelf">複製公開書架連結</button>
+      <button data-action="backup">匯出 JSON</button><button data-action="import">匯入備份</button>
+      <input type="file" id="import" accept=".json,application/json" hidden></div></details></div>
   </div>
-  <p class="notice" role="status">${escape(message || '草稿儲存在目前的瀏覽器。')}</p>
   <div class="studio">
-    <aside class="panel side" aria-label="作品與章節導覽">
-      <div class="side-actions"><strong>作品與章節</strong><div class="row"><button data-action="add-book">新增作品</button>${book?'<button class="primary" data-action="add-chapter">新增章節</button>':''}</div></div>
+    <aside id="studio-sidebar" class="panel side${mobileChaptersOpen?' mobile-open':''}" aria-label="作品與章節導覽">
+      <div class="side-actions">
+        <label class="studio-book-select">目前作品<select id="studio-book">${studioBooks.length?studioBooks.map(item=>`<option value="${item.id}" ${item.id===bookId?'selected':''}>${escape(item.title || '未命名作品')}</option>`).join(''):'<option value="">尚無作品</option>'}</select></label>
+        <div class="row"><button data-action="add-book">新增作品</button>${book?'<button class="primary" data-action="add-chapter">新增章節</button>':''}</div>
+        ${book?`<label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名" value="${escape(filter)}"></label><div class="side-label">章節目錄 · ${book.chapters.length} 章</div>`:''}
+      </div>
       <div class="side-list">
-      <div class="side-label">我的作品</div>
-      ${studioBooks.map(item=>`<button class="book-choice ${item.id===bookId?'selected':''}" data-book="${item.id}" aria-pressed="${item.id===bookId}"><strong>${escape(item.title || '未命名作品')}</strong><br><span class="muted">${escape(item.genre || '未分類')} · ${item.chapters.length} 章</span></button>`).join('')}
-      ${book ? `<div class="chapter"><div class="side-label">章節目錄 · ${book.chapters.length} 章</div>
-      <label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名" value="${escape(filter)}"></label><p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ul class="list">${book.chapters.map((item,index)=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}">${index+1}. ${escape(item.title || '未命名章節')}</button></li>`).join('')}</ul>
-      ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}</div>` : ''}
+      ${book ? `<p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ul class="list">${book.chapters.map(item=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}"><span>${escape(item.title || '未命名章節')}</span><small class="chapter-state">${book.live && item.live?'已選上架':'草稿'}</small></button></li>`).join('')}</ul>
+      ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}` : ''}
       </div>
     </aside>
     ${book ? `<section class="workspace">
       <div class="cover work-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img class="studio-thumb" src="'+book.coverImage+'" alt="">':''}<div class="studio-work-title"><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽作品頁</button></div>
-      <details class="panel meta" ${chapter?'':'open'}><summary>作品設定</summary>
+      <details class="panel meta" ${!chapter || (!resetChapterFilter && metaOpen)?'open':''}><summary>作品設定</summary>
         <div class="form meta-grid"><label>作品名稱<input maxlength="100" data-field="title" value="${escape(book.title)}"></label>
         <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
         <label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
@@ -75,7 +84,7 @@ function drawStudio({resetChapterFilter=false} = {}) {
         <div><button data-action="delete-book">刪除作品</button></div></div>
       </details>
       ${chapter ? `<section class="panel form editor">
-        <div class="row space"><h2>正文</h2><div class="row"><button data-action="focus" aria-pressed="${app.classList.contains('focused-writing')}">${app.classList.contains('focused-writing')?'結束專注':'專注寫作'}</button><button data-action="preview-chapter">預覽讀者閱讀頁</button></div></div>
+        <div class="row space"><h2>正文</h2><div class="row"><button data-action="focus" aria-pressed="${app.classList.contains('focused-writing')}">${app.classList.contains('focused-writing')?'結束專注':'專注寫作'}</button></div></div>
         <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
         <label>正文<textarea rows="16" maxlength="50000" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
         <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
@@ -91,20 +100,17 @@ function drawStudio({resetChapterFilter=false} = {}) {
   const list = app.querySelector('.side-list');
   if (list) list.scrollTop = sideTop;
   window.scrollTo({top:pageTop,behavior:'instant'});
+  if (focusChapterTitle) app.querySelector('[data-chapter-field="title"]')?.focus({preventScroll:true});
 }
-const copyShelfButton = document.querySelector('#copy-shelf');
-copyShelfButton?.addEventListener('click', async () => {
+async function copyPublicShelf() {
   const url = new URL('./',location.href).href;
-  const feedback = document.querySelector('#copy-shelf-status');
   try {
     await navigator.clipboard.writeText(url);
-    copyShelfButton.textContent = '已複製連結';
-    feedback.textContent = '已複製公開書架連結。';
+    status('已複製公開書架連結。');
   } catch {
-    feedback.textContent = '無法自動複製公開書架連結。';
     window.prompt('複製公開書架連結',url);
   }
-});
+}
 const countText = body => Array.from(body.replace(/\s/g,'')).length.toLocaleString('zh-TW');
 function showDialog(content) {
   const dialog = document.querySelector('#studio-dialog');
@@ -283,6 +289,7 @@ app.addEventListener('input',event=>{
   const key = field.dataset.field || field.dataset.chapterField;
   if (!record || !key) return;
   record[key] = field.type === 'checkbox' ? field.checked : key === 'cover' ? Number(field.value) : field.value;
+  if (key === 'title') app.querySelector('#active-draft').textContent=currentBook().title+(currentChapter()?' ／ '+currentChapter().title:'');
   if (key === 'body') document.querySelector('#word-count').textContent = countText(field.value)+' 字元';
   changed();
 });
@@ -309,6 +316,13 @@ async function resizeCover(file) {
   } finally { image.close(); }
 }
 app.addEventListener('change',async event=>{
+  if (event.target.id==='studio-book') {
+    bookId=event.target.value;
+    chapterId='';
+    drawStudio({resetChapterFilter:true});
+    app.querySelector('#studio-book')?.focus({preventScroll:true});
+    return;
+  }
   if (event.target.id==='cover-upload') {
     const book=currentBook();
     const file=event.target.files[0];
@@ -340,8 +354,14 @@ app.addEventListener('click',async event=>{
   const button = event.target.closest('button');
   if (!button) return;
   const action = button.dataset.action;
-  if (button.dataset.book) {bookId=button.dataset.book; chapterId=''; drawStudio({resetChapterFilter:true}); return;}
-  if (button.dataset.chapter) {chapterId=button.dataset.chapter; drawStudio(); return;}
+  if (action === 'mobile-chapters') {
+    mobileChaptersOpen = !mobileChaptersOpen;
+    app.querySelector('#studio-sidebar')?.classList.toggle('mobile-open',mobileChaptersOpen);
+    button.setAttribute('aria-expanded',String(mobileChaptersOpen));
+    return;
+  }
+  if (action === 'copy-shelf') {await copyPublicShelf();return;}
+  if (button.dataset.chapter) {chapterId=button.dataset.chapter; if (matchMedia('(max-width:720px)').matches) mobileChaptersOpen=false; drawStudio(); return;}
   const book = currentBook();
   const chapter = currentChapter();
   if (action === 'pick-cover' && book) { app.querySelector('#cover-upload').click(); return; }
@@ -424,7 +444,7 @@ app.addEventListener('click',async event=>{
       revision = data.revision; dirty = snapshot !== JSON.stringify(studioBooks); status(dirty?'已儲存前一批修改，仍有新修改尚未儲存。':'已存到此裝置。');
       if (cloudReady) await syncCloud();
     } catch(error) {status(error.message);}
-    finally {saving=false; drawStudio();}
+    finally {saving=false; const save=app.querySelector('[data-action="save"]'); if (save) save.disabled=false;}
     return;
   }
   if (action === 'backup') {
@@ -435,6 +455,7 @@ app.addEventListener('click',async event=>{
   if (action === 'add-book') {
     bookId=uid(); chapterId=''; studioBooks.push({id:bookId,title:'新作品',genre:'',summary:'',cover:2,live:false,chapters:[]});
   } else if (action === 'add-chapter' && book) {
+    mobileChaptersOpen=false;
     chapterId=uid(); book.chapters.push({id:chapterId,title:'第 '+(book.chapters.length+1)+' 章',body:'',live:false});
   } else if (action === 'delete-book' && book && confirm('刪除《'+book.title+'》與所有章節？儲存後生效。')) {
     studioBooks=studioBooks.filter(item=>item.id!==bookId); bookId=studioBooks[0]?.id||''; chapterId='';
@@ -445,7 +466,7 @@ app.addEventListener('click',async event=>{
     if(j<0 || j>=book.chapters.length) return;
     [book.chapters[i],book.chapters[j]]=[book.chapters[j],book.chapters[i]];
   } else return;
-  changed(); drawStudio({resetChapterFilter:action==='add-chapter'||action==='add-book'||action==='delete-book'});
+  changed(); drawStudio({resetChapterFilter:action==='add-chapter'||action==='add-book'||action==='delete-book',focusChapterTitle:action==='add-chapter'});
 });
 
 // Cloud access is enabled after the project URL and publishable key are configured.
