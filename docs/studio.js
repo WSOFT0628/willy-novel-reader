@@ -434,9 +434,8 @@ app.addEventListener('click',async event=>{
     const chapters=catalog.reduce((n,item)=>n+item.chapters.length,0);
     if (!chapters && !confirm('這次未選任何章節。若繼續並提交，公開書架將清空。確定繼續？')) return;
     try {
-      if (readLibrary().revision !== revision) throw new Error('另一個分頁已更新書庫，請重新整理後再發布。');
       const nextRevision=crypto.randomUUID();
-      localStorage.setItem(storageKey,JSON.stringify({books:selection,revision:nextRevision}));
+      await writeLibrary({books:selection,revision:nextRevision},revision);
       studioBooks=selection;
       revision=nextRevision;
     } catch (error) {
@@ -459,11 +458,9 @@ app.addEventListener('click',async event=>{
     status('儲存中…');
     const snapshot = JSON.stringify(studioBooks);
     try {
-      const existing = readLibrary();
-      if (existing.revision !== revision) throw new Error('另一個分頁已儲存。請先匯出備份，再重新整理。');
       const data = {books:JSON.parse(snapshot),revision:crypto.randomUUID()};
       if (!isValidLibrary(data.books)) throw new Error('請確認作品和章節都已填寫名稱。');
-      localStorage.setItem(storageKey, JSON.stringify(data));
+      await writeLibrary(data,revision);
       revision = data.revision; dirty = snapshot !== JSON.stringify(studioBooks); status(dirty?'已儲存前一批修改，仍有新修改尚未儲存。':'已存到此裝置。');
       if (cloudReady) await syncCloud();
     } catch(error) {status(error.message);}
@@ -513,7 +510,7 @@ function cloudMark() {
   try {return JSON.parse(localStorage.getItem(cloudMarkKey()))||{};} catch {return {};}
 }
 function markCloud(remote,local) {
-  localStorage.setItem(cloudMarkKey(),JSON.stringify({remote,local}));
+  try {localStorage.setItem(cloudMarkKey(),JSON.stringify({remote,local}));} catch {}
 }
 function cloudStatus(message) {
   cloudMessage=message;
@@ -583,13 +580,14 @@ async function readCloud() {
   if (data && !isValidLibrary(data.books)) throw new Error('雲端書庫格式無法辨識，本機稿件已保留。');
   return data;
 }
-function cacheCloud(data) {
-  if (readLibrary().revision!==revision || dirty) throw new Error('本機稿件已更新，請先儲存或匯出備份。');
+async function cacheCloud(data) {
+  if (dirty || saving) throw new Error('本機稿件已更新，請先儲存或匯出備份。');
   const local=crypto.randomUUID();
-  localStorage.setItem(storageKey,JSON.stringify({books:data.books,revision:local}));
-  studioBooks=data.books;
+  await writeLibrary({books:data.books,revision:local},revision);
   revision=local;
   markCloud(data.revision,local);
+  if (dirty) throw new Error('載入期間的修改仍在編輯器內，請先匯出備份。');
+  studioBooks=data.books;
   if (!currentBook()) bookId=studioBooks[0]?.id || '';
   if (!currentChapter()) chapterId='';
 }
@@ -601,7 +599,7 @@ async function connectCloud() {
   if (!dirty && sameCloudBooks(data.books,studioBooks)) {
     markCloud(data.revision,revision);
   } else if (!dirty && (revision===null || revision===mark.local)) {
-    cacheCloud(data);
+    await cacheCloud(data);
     if (!document.querySelector('#studio-dialog')?.open) drawStudio();
   } else if (mark.remote!==data.revision || dirty) {
     cloudConflict=true;
@@ -624,7 +622,7 @@ async function loadCloudVersion() {
   if (!data) throw new Error('目前沒有雲端書庫。');
   if (!sameCloudBooks(data.books,studioBooks)
       && !confirm('用雲端版本取代這台裝置的工作台書庫？如要留存本機版本，請先匯出備份。')) return;
-  cacheCloud(data);
+  await cacheCloud(data);
   cloudRevision=data.revision;
   cloudReady=true;
   cloudConflict=false;
@@ -635,7 +633,8 @@ async function loadCloudVersion() {
 async function syncCloud(initial=false) {
   if (!cloudUser || cloudBusy || cloudConflict || (!initial && !cloudReady)) return;
   if (dirty) throw new Error('請先儲存目前的修改。');
-  const local=readLibrary();
+  const local=await readLibrary();
+  if (!cloudUser || cloudBusy || cloudConflict || dirty) return;
   if (local.revision!==revision) throw new Error('另一個分頁已儲存。請重新整理再同步。');
   if (!initial && cloudMark().local===revision) return;
   cloudBusy=true;
@@ -678,12 +677,13 @@ function queueCloudSave() {
     if (saving || cloudBusy) {queueCloudSave();return;}
     if (!dirty || !isValidLibrary(studioBooks)) return;
     try {
-      if (readLibrary().revision!==revision) throw new Error('另一個分頁已儲存。請先匯出備份。');
       const next=crypto.randomUUID();
-      localStorage.setItem(storageKey,JSON.stringify({books:studioBooks,revision:next}));
+      const snapshot=JSON.stringify(studioBooks);
+      await writeLibrary({books:JSON.parse(snapshot),revision:next},revision);
       revision=next;
-      dirty=false;
-      await syncCloud();
+      dirty=snapshot!==JSON.stringify(studioBooks);
+      if (dirty) queueCloudSave();
+      else await syncCloud();
     } catch (error) {cloudStatus(error.message);}
   },1500);
 }
@@ -694,15 +694,54 @@ const starterBooks = [
   {id:'smoke-frost',title:'煙火與霜',genre:'都市奇幻',summary:'',cover:0,live:false,chapters:[]},
   {id:'romantic-log',title:'Log 裡的浪漫連線',genre:'職場故事',summary:'',cover:1,live:false,chapters:[]}
 ];
-function readLibrary() {
+function readLegacyLibrary() {
   const raw = localStorage.getItem(storageKey);
   if (raw === null) return {books:structuredClone(starterBooks),revision:null};
   const data = JSON.parse(raw);
   if (!data || !isValidLibrary(data.books)) throw new Error('無法讀取已儲存書庫。請保留瀏覽器資料以便復原。');
   return data;
 }
+const database = new Promise((resolve,reject)=>{
+  const request=indexedDB.open(storageKey,1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('drafts');
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(new Error('無法開啟本機稿件資料庫，請確認瀏覽器允許網站儲存資料。'));
+});
+async function readLibrary() {
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+    const request=db.transaction('drafts').objectStore('drafts').get('library');
+    request.onsuccess=()=>{
+      try {resolve(request.result ?? readLegacyLibrary());}
+      catch(error) {reject(error);}
+    };
+    request.onerror=()=>reject(new Error('無法讀取本機稿件。'));
+  });
+}
+async function writeLibrary(data,expectedRevision) {
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+    const transaction=db.transaction('drafts','readwrite');
+    const drafts=transaction.objectStore('drafts');
+    const request=drafts.get('library');
+    let failure;
+    request.onsuccess=()=>{
+      try {
+        const existing=request.result ?? readLegacyLibrary();
+        if (existing.revision!==expectedRevision) throw new Error('另一個分頁已更新書庫。請先匯出備份，再重新整理。');
+        drafts.put(data,'library');
+      } catch(error) {
+        failure=error;
+        transaction.abort();
+      }
+    };
+    transaction.oncomplete=()=>resolve();
+    transaction.onabort=()=>reject(failure ?? new Error('無法儲存本機稿件。請先匯出備份，並確認瀏覽器有可用儲存空間。'));
+  });
+}
+(async()=>{
 try {
-  const data = readLibrary();
+  const data = await readLibrary();
   studioBooks = data.books;
   revision = data.revision;
   bookId = studioBooks[0]?.id || '';
@@ -713,3 +752,4 @@ try {
   app.removeAttribute('aria-busy');
 }
 if (studioBooks) initCloud().catch(error=>cloudStatus(error.message));
+})();
