@@ -11,7 +11,7 @@ function isValidLibrary(books) {
       typeof book.live === 'boolean' && Array.isArray(book.chapters) && book.chapters.length <= 500 &&
       new Set(book.chapters.map(chapter => chapter?.id)).size === book.chapters.length &&
       book.chapters.every(chapter => chapter && validId(chapter.id) && validText(chapter.title, 100) &&
-        chapter.title.trim() && validText(chapter.body, 50000) && typeof chapter.live === 'boolean' &&
+        chapter.title.trim() && typeof chapter.body === 'string' && typeof chapter.live === 'boolean' &&
         (!chapter.live || chapter.body.trim())));
 }
 const app = document.querySelector('#app');
@@ -96,7 +96,7 @@ function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
       ${chapter ? `<section class="panel form editor">
         <div class="row space"><h2>正文</h2><div class="row"><button data-action="focus" aria-pressed="${app.classList.contains('focused-writing')}">${app.classList.contains('focused-writing')?'結束專注':'專注寫作'}</button></div></div>
         <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
-        <label>正文<textarea rows="16" maxlength="50000" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
+        <label>正文<textarea rows="16" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
         <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
       </section>` : '<section class="panel"><p>從左側選擇章節，或新增一章開始寫作。</p></section>'}
     </section>` : '<section class="panel">新增一部作品，開始編寫章節。</section>'}
