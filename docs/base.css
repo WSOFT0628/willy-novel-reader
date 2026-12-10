@@ -1,0 +1,79 @@
+/* Willy 小說書房：共用設計基礎（顏色、字體、按鈕、表單、對話框） */
+:root{
+  color-scheme:light;
+  --paper:#f5f2ec;--card:#fffdf8;--ink:#242a31;--muted:#56616c;
+  --line:#e2ddd4;--line-strong:#d2cbbf;--accent:#374e69;--accent-ink:#fff;
+  --soft:#eef1f5;--cream:#f5e5cd;--live:#2f7a52;
+  --serif:"Noto Serif TC","Songti TC","PMingLiU",serif;
+  --sans:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
+  --radius:16px;--radius-sm:10px;
+  --shadow:0 1px 2px #1b273308,0 4px 14px #1b27330d;
+}
+body[data-mode=night]{
+  color-scheme:dark;
+  --paper:#191b20;--card:#22262e;--ink:#ede8de;--muted:#c0c6cf;
+  --line:#363a44;--line-strong:#4a4f5b;--accent:#bdd0e7;--accent-ink:#172332;
+  --soft:#2b3140;--live:#7cc79c;--shadow:none;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.7}
+h1,h2,h3,.brand{font-family:var(--serif);line-height:1.35}
+a{color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
+
+/* 按鈕 */
+button,.button{
+  display:inline-flex;align-items:center;justify-content:center;gap:.4rem;
+  min-height:2.75rem;padding:.5rem 1rem;border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+  background:var(--card);color:var(--ink);text-decoration:none;cursor:pointer;font-weight:500;line-height:1.3;
+  transition:border-color .15s,background .15s,color .15s
+}
+button:hover,.button:hover{border-color:var(--accent);color:var(--accent)}
+.primary,.primary:hover{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:disabled:hover{border-color:var(--line-strong);color:var(--ink)}
+:is(a,button,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* 表單 */
+.form{display:grid;gap:1rem}
+.form label{display:grid;gap:.3rem;font-weight:600;font-size:.92rem}
+.form input:not([type=checkbox]):not([type=radio]),.form textarea,.form select,.field{
+  width:100%;border:1px solid var(--line-strong);border-radius:var(--radius-sm);
+  background:var(--card);padding:.6rem .75rem;color:var(--ink);font-weight:400
+}
+.form textarea{resize:vertical}
+
+/* 共用區塊 */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,3vw,1.5rem)}
+.muted{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center}
+.space{justify-content:space-between}
+.list{list-style:none;margin:0;padding:0}
+.notice{color:var(--accent);margin:0}
+.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* 網站頁首、頁尾 */
+.site-header{background:var(--card);border-bottom:1px solid var(--line)}
+.bar{max-width:1120px;margin:auto;padding:.7rem clamp(1rem,4vw,2rem);display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.5rem;min-height:4rem}
+.brand{font-weight:900;font-size:1.3rem;letter-spacing:.06em;text-decoration:none}
+.bar nav{display:flex;gap:1.25rem;align-items:center;flex:1 1 auto}
+.bar nav a{text-decoration:none;color:var(--muted)}
+.bar nav a[aria-current=page]{color:var(--ink);font-weight:700;box-shadow:inset 0 -2px var(--accent)}
+.icon-button{width:2.75rem;height:2.75rem;padding:0;border-radius:999px}
+.icon-button svg{width:1.15rem;height:1.15rem}
+footer{padding:1.5rem;text-align:center;color:var(--muted);border-top:1px solid var(--line);font-size:.85rem}
+
+/* 對話框 */
+dialog{width:min(92vw,760px);max-height:86dvh;overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(1rem,4vw,1.75rem);box-shadow:0 20px 60px #0004}
+dialog::backdrop{background:#121821a6}
+dialog h2{margin-top:0}
+
+/* 封面 */
+.portrait-cover{aspect-ratio:2/3;border-radius:6px;overflow:hidden;display:flex;justify-content:center;color:#f5e5cd;background:#4a4160;box-shadow:0 6px 18px #1b273330}
+.portrait-cover[data-cover="1"]{background:#2f4a55}
+.portrait-cover[data-cover="2"]{background:#6a3a35}
+.portrait-cover span{writing-mode:vertical-rl;padding:1rem 0;font:700 clamp(1rem,2.2vw,1.3rem)/1.3 var(--serif);letter-spacing:.25em;max-height:100%;overflow:hidden}
+.portrait-cover img{width:100%;height:100%;object-fit:cover;display:block}
+

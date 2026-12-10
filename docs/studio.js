@@ -56,50 +56,72 @@ function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
   const metaOpen = app.querySelector('.meta')?.open;
   const book = currentBook();
   const chapter = currentChapter();
-  app.innerHTML = `<div class="studio-head">
-    <div class="studio-heading"><h1>作者工作臺</h1><p id="active-draft">${escape(book?.title || '作品管理')}${chapter?' ／ '+escape(chapter.title):''}</p>
-      <p class="notice" role="status">${escape(message || '草稿儲存在目前的瀏覽器。')}</p></div>
-    <div class="row studio-actions">
-      <button class="mobile-chapters" data-action="mobile-chapters" aria-controls="studio-sidebar" aria-expanded="${mobileChaptersOpen}">作品與章節</button>
+  const focused = app.classList.contains('focused-writing');
+  const chapterIndex = book && chapter ? book.chapters.indexOf(chapter) : -1;
+  app.innerHTML = `<header class="studio-head">
+    <div class="studio-heading">
+      <p class="studio-brand"><a class="brand" href="./index.html" target="_blank" rel="noopener">Willy 小說書房</a><span>作者工作台</span></p>
+      <p id="active-draft">${escape(book?.title || '作品管理')}${chapter?' ／ '+escape(chapter.title):''}</p>
+    </div>
+    <p class="notice" role="status">${escape(message || '草稿儲存在目前的瀏覽器。')}</p>
+    <div class="studio-actions">
+      <button class="mobile-chapters" data-action="mobile-chapters" aria-controls="studio-sidebar" aria-expanded="${mobileChaptersOpen}">章節</button>
       ${chapter?'<button data-action="preview-chapter">預覽本章</button>':''}
-      <button class="primary" data-action="save" ${saving?'disabled':''}>儲存修改</button>
-      <button data-action="publish">發布</button>
-      <details class="tools-menu"><summary class="button">更多</summary><div class="panel">
+      ${chapter?`<button data-action="focus" aria-pressed="${focused}">${focused?'結束專注':'專注寫作'}</button>`:''}
+      <button class="primary" data-action="save" ${saving?'disabled':''}>儲存</button>
+      <button class="publish" data-action="publish">發布</button>
+      <details class="tools-menu"><summary class="button" aria-label="更多功能">更多</summary><div class="panel">
       <button data-action="cloud">雲端存稿</button><button data-action="theme">日夜模式</button><button data-action="copy-shelf">複製公開書架連結</button>
       <button data-action="backup">匯出 JSON</button><button data-action="import">匯入備份</button>
-      <input type="file" id="import" accept=".json,application/json" hidden></div></details></div>
-  </div>
+      <input type="file" id="import" accept=".json,application/json" hidden></div></details>
+    </div>
+  </header>
   <div class="studio">
-    <aside id="studio-sidebar" class="panel side${mobileChaptersOpen?' mobile-open':''}" aria-label="作品與章節導覽">
+    <aside id="studio-sidebar" class="side${mobileChaptersOpen?' mobile-open':''}" aria-label="作品與章節導覽">
       <div class="side-actions">
         <label class="studio-book-select">目前作品<select id="studio-book">${studioBooks.length?studioBooks.map(item=>`<option value="${item.id}" ${item.id===bookId?'selected':''}>${escape(item.title || '未命名作品')}</option>`).join(''):'<option value="">尚無作品</option>'}</select></label>
-        <div class="row"><button data-action="add-book">新增作品</button>${book?'<button class="primary" data-action="add-chapter">新增章節</button>':''}</div>
-        ${book?`<label class="chapter-filter">搜尋章節<input type="search" id="chapter-filter" placeholder="輸入章名" value="${escape(filter)}"></label><div class="side-label row space"><span>章節目錄 · ${book.chapters.length} 章</span><button data-action="sort-chapters">依章號排序</button></div>`:''}
+        <div class="side-buttons">${book?'<button class="add-chapter" data-action="add-chapter">＋ 新增章節</button>':''}<button data-action="add-book">新增作品</button></div>
+        ${book?`<label class="chapter-filter"><span class="visually-hidden">搜尋章節</span><input type="search" id="chapter-filter" placeholder="搜尋章節" value="${escape(filter)}"></label>
+        <div class="side-label"><span>${book.chapters.length} 章 · <i class="dot live" aria-hidden="true"></i>已選上架 <i class="dot" aria-hidden="true"></i>草稿</span><button data-action="sort-chapters">依章號排序</button></div>`:''}
       </div>
       <div class="side-list">
-      ${book ? `<p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ul class="list">${book.chapters.map(item=>`<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}"><span>${escape(item.title || '未命名章節')}</span><small class="chapter-state">${book.live && item.live?'已選上架':'草稿'}</small></button></li>`).join('')}</ul>
+      ${book ? `<p id="chapter-search-empty" class="muted" hidden>沒有符合的章節。</p><ol class="list">${book.chapters.map(item=>{
+        const live=book.live && item.live;
+        return `<li><button class="${item.id===chapterId?'selected':''}" data-chapter="${item.id}" aria-pressed="${item.id===chapterId}"><i class="dot${live?' live':''}" aria-hidden="true"></i><span class="chapter-name">${escape(item.title || '未命名章節')}</span><small class="chapter-state"><span class="visually-hidden">${live?'已選上架':'草稿'}，</span>${countText(item.body)} 字</small></button></li>`;
+      }).join('')}</ol>
       ${book.chapters.length?'':'<p class="muted">尚無章節</p>'}` : ''}
       </div>
     </aside>
     ${book ? `<section class="workspace">
-      <div class="cover work-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img class="studio-thumb" src="'+book.coverImage+'" alt="">':''}<div class="studio-work-title"><span>${escape(book.genre || '小說')}</span><h2>${escape(book.title)}</h2></div><button data-action="preview-book">預覽作品頁</button></div>
-      <details class="panel meta" ${!chapter || (!resetChapterFilter && metaOpen)?'open':''}><summary>作品設定</summary>
+      ${chapter ? `<section class="editor form" aria-label="章節編輯">
+        <label class="chapter-title-field"><span>第 ${chapterIndex+1} / ${book.chapters.length} 章 · 章名</span><input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
+        <div class="editor-tools" role="toolbar" aria-label="插入標點">
+          <button type="button" data-insert="「」" title="插入對話引號（選取文字會被包起來）">「」對話</button>
+          <button type="button" data-insert="『』" title="插入雙引號">『』</button>
+          <button type="button" data-insert="——" title="插入破折號">——</button>
+          <button type="button" data-insert="……" title="插入刪節號">……</button>
+          <button type="button" data-insert="scene" title="插入場景分隔">＊＊＊ 分隔</button>
+        </div>
+        <label class="body-field"><span class="visually-hidden">正文</span><textarea rows="16" data-chapter-field="body" spellcheck="false">${escape(chapter.body)}</textarea></label>
+        <div class="editor-foot"><span><b id="word-count">${countText(chapter.body)}</b> 字元</span><span class="${book.live&&chapter.live?'state-live':'state-draft'}">${book.live&&chapter.live?'已選上架':'草稿'}</span>
+          <div class="row"><button data-action="chapter-up" ${chapterIndex<=0?'disabled':''}>往上移</button><button data-action="chapter-down" ${chapterIndex>=book.chapters.length-1?'disabled':''}>往下移</button><button class="danger" data-action="delete-chapter">刪除章節</button></div></div>
+      </section>` : '<section class="panel empty-editor"><h2>選一章開始寫</h2><p class="muted">從左側選擇章節，或按「新增章節」開始寫作。</p></section>'}
+    </section>
+    <aside class="inspector" aria-label="作品設定">
+      <div class="work-card">
+        <div class="portrait-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img src="'+book.coverImage+'" alt="目前的作品封面">':'<span>'+escape(book.title)+'</span>'}</div>
+        <div class="work-card-copy"><h2>${escape(book.title)}</h2><p>${book.chapters.length} 章 · ${countText(book.chapters.map(item=>item.body).join(''))} 字</p><button data-action="preview-book">預覽作品頁</button></div>
+      </div>
+      <details class="panel meta" ${resetChapterFilter||metaOpen===undefined||metaOpen?'open':''}><summary>作品設定</summary>
         <div class="form meta-grid"><label>作品名稱<input maxlength="100" data-field="title" value="${escape(book.title)}"></label>
-        <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}"></label>
-        <label>作品簡介<textarea rows="3" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
-        <div class="cover-editor">
-          <div class="portrait-cover" data-cover="${book.cover}">${validCoverImage(book.coverImage)?'<img src="'+book.coverImage+'" alt="目前的作品封面">':'<span>封面預覽</span>'}</div>
-          <div><strong>作品封面</strong><p class="muted">建議直式 2:3。支援 JPG、PNG、WebP，會自動縮圖。</p><div class="row"><button data-action="pick-cover">${book.coverImage?'更換封面':'上傳封面'}</button>${book.coverImage?'<button data-action="clear-cover">移除封面</button>':''}</div><input id="cover-upload" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
-        </div><label>預設封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
-        <div><button data-action="delete-book">刪除作品</button></div></div>
+        <label>類型<input maxlength="40" data-field="genre" value="${escape(book.genre)}" placeholder="以「、」分隔"></label>
+        <label>作品簡介<textarea rows="6" maxlength="2000" data-field="summary">${escape(book.summary)}</textarea></label>
+        <div class="cover-editor"><strong>作品封面</strong><p class="muted">建議直式 2:3，支援 JPG、PNG、WebP，會自動縮圖。</p>
+          <div class="row"><button data-action="pick-cover">${book.coverImage?'更換封面':'上傳封面'}</button>${book.coverImage?'<button data-action="clear-cover">移除封面</button>':''}</div><input id="cover-upload" type="file" accept="image/jpeg,image/png,image/webp" hidden></div>
+        <label>預設封面色系<select data-field="cover">${['霧紫','墨藍','赭紅'].map((name,index)=>`<option value="${index}" ${book.cover===index?'selected':''}>${name}</option>`).join('')}</select></label>
+        <div><button class="danger" data-action="delete-book">刪除作品</button></div></div>
       </details>
-      ${chapter ? `<section class="panel form editor">
-        <div class="row space"><h2>正文</h2><div class="row"><button data-action="focus" aria-pressed="${app.classList.contains('focused-writing')}">${app.classList.contains('focused-writing')?'結束專注':'專注寫作'}</button></div></div>
-        <label>章名<input maxlength="100" data-chapter-field="title" value="${escape(chapter.title)}"></label>
-        <label>正文<textarea rows="16" data-chapter-field="body">${escape(chapter.body)}</textarea></label>
-        <div class="row space"><span id="word-count" class="muted">${countText(chapter.body)} 字元</span><div class="row"><button data-action="chapter-up">往上移</button><button data-action="chapter-down">往下移</button><button data-action="delete-chapter">刪除章節</button></div></div>
-      </section>` : '<section class="panel"><p>從左側選擇章節，或新增一章開始寫作。</p></section>'}
-    </section>` : '<section class="panel">新增一部作品，開始編寫章節。</section>'}
+    </aside>` : '<section class="panel empty-editor"><h2>還沒有作品</h2><p class="muted">按左側「新增作品」開始。</p></section>'}
   </div>
   <dialog id="studio-dialog"><form method="dialog"><button aria-label="關閉視窗">關閉</button></form><div id="dialog-content"></div></dialog>`;
   const search = app.querySelector('#chapter-filter');
@@ -300,7 +322,7 @@ app.addEventListener('input',event=>{
   if (!record || !key) return;
   record[key] = field.type === 'checkbox' ? field.checked : key === 'cover' ? Number(field.value) : field.value;
   if (key === 'title') app.querySelector('#active-draft').textContent=currentBook().title+(currentChapter()?' ／ '+currentChapter().title:'');
-  if (key === 'body') document.querySelector('#word-count').textContent = countText(field.value)+' 字元';
+  if (key === 'body') document.querySelector('#word-count').textContent = countText(field.value);
   changed();
 });
 async function resizeCover(file) {
@@ -364,6 +386,21 @@ app.addEventListener('click',async event=>{
   const button = event.target.closest('button');
   if (!button) return;
   const action = button.dataset.action;
+  if (button.dataset.insert) {
+    const area = app.querySelector('[data-chapter-field="body"]');
+    if (!area) return;
+    const {selectionStart:from, selectionEnd:to, value} = area;
+    const picked = value.slice(from,to);
+    const kind = button.dataset.insert;
+    let text = kind, caret;
+    if (kind === '「」' || kind === '『』') { text = kind[0]+picked+kind[1]; caret = from+1+picked.length; }
+    else if (kind === 'scene') { text = '\n\n＊　＊　＊\n\n'; }
+    area.focus();
+    area.setRangeText(text,from,to,'end');
+    if (caret !== undefined) area.setSelectionRange(caret,caret);
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    return;
+  }
   if (action === 'mobile-chapters') {
     mobileChaptersOpen = !mobileChaptersOpen;
     app.querySelector('#studio-sidebar')?.classList.toggle('mobile-open',mobileChaptersOpen);
