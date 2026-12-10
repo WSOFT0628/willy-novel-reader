@@ -13,8 +13,8 @@ body[data-mode=night] .studio-head{background:#0f1115;border-bottom:1px solid va
 #active-draft{margin:0;color:#d7dde6;font-size:.9rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 10rem}
 .studio-head .notice{color:#c9d2de;font-size:.82rem;flex:0 1 auto}
 .studio-actions{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center}
-.studio-actions :is(button,.button){min-height:2.5rem;padding:.35rem .9rem;background:transparent;border-color:#4a535f;color:#f5f2ec;font-size:.9rem}
-.studio-actions :is(button,.button):hover{border-color:#c9d2de;color:#fff}
+.studio-actions > :is(button,.button),.studio-actions > .tools-menu > summary.button{min-height:2.5rem;padding:.35rem .9rem;background:transparent;border-color:#4a535f;color:#f5f2ec;font-size:.9rem}
+.studio-actions > :is(button,.button):hover,.studio-actions > .tools-menu > summary.button:hover{border-color:#c9d2de;color:#fff}
 .studio-actions .primary{background:#f5e5cd;border-color:#f5e5cd;color:#242a31}
 .studio-actions .primary:hover{color:#242a31}
 .studio-actions .publish{border-color:#f5e5cd;color:#f5e5cd}
@@ -24,7 +24,7 @@ body[data-mode=night] .studio-head{background:#0f1115;border-bottom:1px solid va
 .tools-menu summary{list-style:none}
 .tools-menu summary::-webkit-details-marker{display:none}
 .tools-menu>.panel{position:absolute;right:0;top:calc(100% + .4rem);display:grid;gap:.35rem;width:max-content;min-width:12rem;padding:.5rem;box-shadow:0 12px 32px #0003;color:var(--ink)}
-.tools-menu>.panel button{justify-content:flex-start;border:0;min-height:2.5rem}
+.tools-menu>.panel button{justify-content:flex-start;border:0;min-height:2.5rem;color:var(--ink);background:transparent;text-align:left}
 .tools-menu>.panel button:hover{background:var(--paper)}
 
 /* 三欄版面 */
