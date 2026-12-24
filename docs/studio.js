@@ -35,16 +35,171 @@ function status(text) {
 function changed() { dirty = true; status('有尚未儲存的修改。'); queueCloudSave(); }
 window.addEventListener('beforeunload',event => {if (dirty) event.preventDefault();});
 let mobileChaptersOpen = false;
+const chineseDigits={零:0,〇:0,一:1,二:2,兩:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+const chineseUnits={十:10,百:100,千:1000};
+function chineseNumber(text) {
+  if (![...text].some(char=>char in chineseUnits)) return Number([...text].map(char=>chineseDigits[char]).join(''));
+  let total=0, current=0;
+  for (const char of text) {
+    if (char in chineseDigits) current=chineseDigits[char];
+    else { total+=(current||1)*chineseUnits[char]; current=0; }
+  }
+  return total+current;
+}
+// 「第 12 章」「第十二章」都回傳 12；沒有章號回傳 null
+function chapterNumber(title) {
+  const match=String(title).normalize('NFKC').match(/^\s*第\s*(\d+|[零〇一二兩两三四五六七八九十百千]+)\s*章/);
+  if (!match) return null;
+  return /^\d+$/.test(match[1]) ? Number(match[1]) : chineseNumber(match[1]);
+}
 function sortChaptersByNumber(chapters) {
   const numbered = chapters.flatMap((chapter,index)=>{
-    const match = chapter.title.normalize('NFKC').match(/^\s*第\s*(\d+)\s*章/);
-    return match ? [{chapter,index,number:Number(match[1])}] : [];
+    const number = chapterNumber(chapter.title);
+    return number===null ? [] : [{chapter,index,number}];
   });
   const ordered = [...numbered].sort((a,b)=>a.number-b.number || a.index-b.index);
   const result = [...chapters];
   numbered.forEach(({index},position)=>{result[index]=ordered[position].chapter;});
   return result;
 }
+
+// 從 .docx / .txt / .md 匯入章節（全部在瀏覽器內處理，不上傳到任何地方）
+const wordNamespace='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+async function readZipEntry(file, wanted) {
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const view=new DataView(bytes.buffer);
+  let end=-1;
+  for (let i=bytes.length-22; i>=Math.max(0,bytes.length-65557); i--) {
+    if (view.getUint32(i,true)===0x06054b50) { end=i; break; }
+  }
+  if (end<0) throw new Error('不是有效的 Word 檔');
+  let pointer=view.getUint32(end+16,true);
+  const total=view.getUint16(end+10,true);
+  for (let n=0; n<total; n++) {
+    if (view.getUint32(pointer,true)!==0x02014b50) break;
+    const method=view.getUint16(pointer+10,true), size=view.getUint32(pointer+20,true);
+    const nameLength=view.getUint16(pointer+28,true), extraLength=view.getUint16(pointer+30,true), commentLength=view.getUint16(pointer+32,true);
+    const local=view.getUint32(pointer+42,true);
+    const name=new TextDecoder().decode(bytes.subarray(pointer+46,pointer+46+nameLength));
+    if (name===wanted) {
+      const start=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true);
+      const data=bytes.subarray(start,start+size);
+      if (method===0) return new TextDecoder().decode(data);
+      if (method===8 && 'DecompressionStream' in window) {
+        const stream=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+      }
+      throw new Error('這個瀏覽器無法解壓 Word 檔，請改用 .txt');
+    }
+    pointer+=46+nameLength+extraLength+commentLength;
+  }
+  throw new Error('Word 檔裡找不到正文');
+}
+function wordParagraphText(paragraph) {
+  let text='';
+  const walk=node=>{
+    for (const child of node.childNodes) {
+      if (child.nodeType!==1) continue;
+      if (child.localName==='Fallback') continue;
+      if (child.namespaceURI===wordNamespace) {
+        const name=child.localName;
+        if (name==='t') text+=child.textContent;
+        else if (name==='tab') text+='\t';
+        else if (name==='br' || name==='cr') text+='\n';
+        else if (name==='noBreakHyphen') text+='-';
+        else if (!['p','del','instrText','rPr','pPr'].includes(name)) walk(child);
+      } else walk(child);
+    }
+  };
+  walk(paragraph);
+  return text;
+}
+async function readDocxText(file) {
+  const xml=await readZipEntry(file,'word/document.xml');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('Word 檔內容無法讀取');
+  const body=doc.getElementsByTagNameNS(wordNamespace,'body')[0];
+  if (!body) throw new Error('Word 檔裡找不到正文');
+  const insideFallback=node=>{for (let up=node.parentNode; up; up=up.parentNode) if (up.localName==='Fallback') return true; return false;};
+  return [...body.getElementsByTagNameNS(wordNamespace,'p')].filter(p=>!insideFallback(p))
+    .map(wordParagraphText).map(line=>line.replace(/\s+$/,'')).filter(line=>line.trim()).join('\n\n');
+}
+async function readPlainText(file) {
+  const bytes=await file.arrayBuffer();
+  try { return new TextDecoder('utf-8',{fatal:true}).decode(bytes); }
+  catch { return new TextDecoder('big5').decode(bytes); }
+}
+function tidyChapterBody(text) {
+  let body=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replace(/[ \t\u3000]+$/gm,'');
+  if (!body.includes('\n\n')) body=body.replace(/\n/g,'\n\n');
+  return body.replace(/\n{3,}/g,'\n\n').replace(/^\n+|\s+$/g,'');
+}
+async function readChapterFile(file) {
+  if (file.size>20000000) throw new Error('檔案太大');
+  const lower=file.name.toLowerCase();
+  let text;
+  if (lower.endsWith('.docx')) text=await readDocxText(file);
+  else if (lower.endsWith('.txt') || lower.endsWith('.md') || file.type.startsWith('text/')) text=await readPlainText(file);
+  else if (lower.endsWith('.doc')) throw new Error('舊版 .doc 不支援，請另存成 .docx');
+  else throw new Error('只支援 .docx、.txt');
+  const fileTitle=file.name.replace(/\.[^.]+$/,'').replace(/\s*\(\d+\)$/,'').trim();
+  let body=tidyChapterBody(text);
+  let title=fileTitle;
+  const firstLine=body.split('\n',1)[0].trim();
+  if (firstLine && firstLine.length<=100 && (chapterNumber(firstLine)!==null || firstLine===fileTitle)) {
+    title=firstLine;
+    body=body.slice(body.indexOf('\n')===-1?body.length:body.indexOf('\n')).replace(/^\n+/,'');
+  }
+  title=Array.from(title.trim() || '未命名章節').slice(0,100).join('');
+  if (!body.trim()) throw new Error('沒有正文');
+  return {title,body};
+}
+const titleKey = title => String(title).normalize('NFKC').replace(/\s+/g,'');
+async function importChapterFiles(book, files) {
+  const results=await Promise.all(files.map(file=>readChapterFile(file).then(chapter=>({file,chapter}),error=>({file,error}))));
+  const skipped=results.filter(item=>item.error).map(item=>item.file.name+'（'+(item.error.message||'無法讀取')+'）');
+  const read=results.filter(item=>item.chapter).map(item=>item.chapter)
+    .sort((a,b)=>(chapterNumber(a.title)??Infinity)-(chapterNumber(b.title)??Infinity) || a.title.localeCompare(b.title,'zh-Hant',{numeric:true}));
+  if (!read.length) { status('沒有匯入任何章節：'+skipped.join('、')); return; }
+  const sameTitle=read.filter(item=>book.chapters.some(chapter=>titleKey(chapter.title)===titleKey(item.title)));
+  let replace=false;
+  if (sameTitle.length) {
+    replace=confirm('有 '+sameTitle.length+' 章和現有章節同名：\n'+sameTitle.slice(0,8).map(item=>'・'+item.title).join('\n')+(sameTitle.length>8?'\n…':'')+
+      '\n\n按「確定」用檔案內容取代這些章節，按「取消」略過它們，其餘章節照常匯入。');
+  }
+  const added=[], replaced=[];
+  for (const item of read) {
+    const existing=book.chapters.find(chapter=>titleKey(chapter.title)===titleKey(item.title));
+    if (existing) {
+      if (replace) { existing.body=item.body; replaced.push(existing); }
+      else skipped.push(item.title+'（同名，已略過）');
+      continue;
+    }
+    const number=chapterNumber(item.title);
+    const blank=number===null ? null : book.chapters.find(chapter=>!chapter.body.trim() && chapterNumber(chapter.title)===number);
+    if (blank) { blank.title=item.title; blank.body=item.body; replaced.push(blank); continue; }
+    if (book.chapters.length>=500) { skipped.push(item.title+'（已達 500 章上限）'); continue; }
+    const chapter={id:uid(),title:item.title,body:item.body,live:false};
+    let at=book.chapters.length;
+    if (number!==null) {
+      let last=-1;
+      book.chapters.forEach((other,index)=>{const n=chapterNumber(other.title); if (n!==null && n<=number) last=index;});
+      const firstNumbered=book.chapters.findIndex(other=>chapterNumber(other.title)!==null);
+      at=last>=0 ? last+1 : firstNumbered>=0 ? firstNumbered : at;
+    }
+    book.chapters.splice(at,0,chapter);
+    added.push(chapter);
+  }
+  const touched=[...added,...replaced];
+  if (!touched.length) { status('沒有匯入任何章節：'+skipped.join('、')); return; }
+  chapterId=touched[0].id;
+  mobileChaptersOpen=false;
+  changed();
+  drawStudio({resetChapterFilter:true});
+  status('已匯入 '+added.length+' 章'+(replaced.length?'、更新 '+replaced.length+' 章':'')+'，新章節都是草稿。請按「儲存」，確認內容後再到「發布」勾選上架。'+
+    (skipped.length?' 未匯入：'+skipped.join('、'):''));
+}
+
 function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
   const pageTop = window.scrollY;
   const previousList = app.querySelector('.side-list');
@@ -80,7 +235,8 @@ function drawStudio({resetChapterFilter=false,focusChapterTitle=false} = {}) {
     <aside id="studio-sidebar" class="side${mobileChaptersOpen?' mobile-open':''}" aria-label="作品與章節導覽">
       <div class="side-actions">
         <label class="studio-book-select">目前作品<select id="studio-book">${studioBooks.length?studioBooks.map(item=>`<option value="${item.id}" ${item.id===bookId?'selected':''}>${escape(item.title || '未命名作品')}</option>`).join(''):'<option value="">尚無作品</option>'}</select></label>
-        <div class="side-buttons">${book?'<button class="add-chapter" data-action="add-chapter">＋ 新增章節</button>':''}<button data-action="add-book">新增作品</button></div>
+        <div class="side-buttons">${book?'<button class="add-chapter" data-action="add-chapter">＋ 新增章節</button><button data-action="import-chapters" title="選擇 Word（.docx）或文字檔（.txt），可一次選多個">匯入章節</button>':''}<button data-action="add-book">新增作品</button></div>
+        ${book?'<input type="file" id="chapter-files" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden>':''}
         ${book?`<label class="chapter-filter"><span class="visually-hidden">搜尋章節</span><input type="search" id="chapter-filter" placeholder="搜尋章節" value="${escape(filter)}"></label>
         <div class="side-label"><span>${book.chapters.length} 章 · <i class="dot live" aria-hidden="true"></i>已選上架 <i class="dot" aria-hidden="true"></i>草稿</span><button data-action="sort-chapters">依章號排序</button></div>`:''}
       </div>
@@ -371,6 +527,16 @@ app.addEventListener('change',async event=>{
     finally { event.target.value=''; }
     return;
   }
+  if (event.target.id==='chapter-files') {
+    const book=currentBook();
+    const files=[...event.target.files];
+    if (!book || !files.length) return;
+    status('正在讀取 '+files.length+' 個檔案…');
+    try { await importChapterFiles(book,files); }
+    catch (error) { status(error.message || '無法匯入章節。'); }
+    finally { event.target.value=''; }
+    return;
+  }
   if (event.target.id !== 'import' || !event.target.files[0]) return;
   try {
     const file = event.target.files[0];
@@ -428,6 +594,10 @@ app.addEventListener('click',async event=>{
   if (action === 'clear-cover' && book) { delete book.coverImage; changed(); drawStudio(); return; }
   if (action === 'import') {
     app.querySelector('#import').click();
+    return;
+  }
+  if (action === 'import-chapters' && book) {
+    app.querySelector('#chapter-files').click();
     return;
   }
   if (action === 'focus') {

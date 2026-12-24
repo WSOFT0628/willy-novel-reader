@@ -36,7 +36,8 @@ body[data-mode=night] .studio-head{background:#0f1115;border-bottom:1px solid va
 .side-actions{display:grid;gap:.6rem;padding:1rem;border-bottom:1px solid var(--line)}
 .studio-book-select{display:grid;gap:.3rem;font-size:.78rem;font-weight:700;color:var(--muted)}
 .studio-book-select select,.chapter-filter input{width:100%;min-height:2.5rem;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--paper);color:var(--ink);padding:.35rem .6rem;font-size:.92rem;font-weight:500}
-.side-buttons{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+.side-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.side-buttons .add-chapter{grid-column:1/-1}
 .side-buttons button{min-height:2.5rem;font-size:.88rem;padding:.35rem .7rem}
 .side-buttons button:only-child{grid-column:1/-1}
 .add-chapter{border:1px dashed var(--accent);background:var(--soft);color:var(--accent);font-weight:700}
